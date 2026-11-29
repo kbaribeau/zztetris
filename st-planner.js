@@ -4149,6 +4149,113 @@
         },
       };
     }
+    // Only a column-coverage shortfall may use an exact bound repair certificate.
+    // The public request does not authenticate the preceding clear; retain all
+    // regional-height and channel requirements and never start fresh search here.
+    function retainBaseRepair(s, options) {
+      try {
+        const saved = options.commitment,
+          initial = assess(s.board);
+        if (
+          initial.maintenanceScope ||
+          initial.left.height < 2 ||
+          initial.center.height < 3 ||
+          !initial.channel.openBelowStack ||
+          (options.maxNodes ?? 45000) <= 0 ||
+          options.now() >= options.deadline ||
+          !saved?.observation ||
+          !resourceKnown(s, options) ||
+          JSON.stringify(observe(saved.observation)) !== JSON.stringify(s) ||
+          !saved.advice?.evidence?.resourceObligations?.binding ||
+          saved.advice.evidence.resourceObligations.binding !==
+            resourceBinding(s, options) ||
+          saved.advice.evidence.construction ||
+          saved.advice.evidence.opening ||
+          saved.advice.evidence.strategy === 'reset-coach' ||
+          !saved.advice.continuation?.length ||
+          saved.advice.continuation.length > 7 ||
+          !resourceGoal(saved.advice.continuation)
+        )
+          return null;
+        function validPath(path) {
+          if (!Array.isArray(path) || !path.length || path.length > 7)
+            return false;
+          // Literal replay uses only the observed queue: no forced or guessed refill.
+          let current = s;
+          for (const step of path) {
+            const replay = R.replay(current, step.witness);
+            if (
+              !replay.valid ||
+              replay.events.length !== 1 ||
+              JSON.stringify(replay.events[0]) !== JSON.stringify(step.event) ||
+              !assess(replay.state.board).regionalSupport
+            )
+              return false;
+            current = replay.state;
+          }
+          const endpoint = ordinaryResourceCheck(s, path, options);
+          if (!endpoint.valid) return false;
+          const r = endpoint.resource,
+            state = r.route?.projection?.state;
+          if (
+            !state ||
+            r.pendingCenter.length ||
+            r.hangingS.length ||
+            r.hangingL.length ||
+            r.hasUnclassified ||
+            r.violations.length ||
+            state.center.debt.length ||
+            state.safety.coveredCells.length ||
+            state.dPending ||
+            state.leftGoals.length
+          )
+            return false;
+          return true;
+        }
+        if (!validPath(saved.advice.continuation)) return null;
+        const checked = revalidate(s, saved.advice, options);
+        if (
+          !checked ||
+          checked.metrics.nodes > (options.maxNodes ?? 45000) ||
+          options.now() >= options.deadline ||
+          JSON.stringify(
+            checked.continuation.map((p) => [p.event, holdCount(p)]),
+          ) !==
+            JSON.stringify(
+              saved.advice.continuation.map((p) => [p.event, holdCount(p)]),
+            ) ||
+          !validPath(checked.continuation)
+        )
+          return null;
+        // Keep refreshed certificate facts, not execution claims from its old search.
+        const evidence = { ...checked.evidence };
+        for (const key of [
+          'rootEnumerationComplete',
+          'budgetExhausted',
+          'searchIncomplete',
+          'informationBoundary',
+          'knownPieceHorizon',
+          'initialSealed',
+          'gapAccess',
+        ])
+          delete evidence[key];
+        const tsd = checked.continuation.findIndex(
+          (step) => step.event.spin === 'full' && step.event.lines === 2,
+        );
+        return {
+          ...checked,
+          evidence: {
+            ...evidence,
+            verifiedLocks: checked.continuation.length,
+            tsdAt: tsd < 0 ? null : tsd + 1,
+            commitmentRetained: true,
+            baseRepairRetained: true,
+          },
+        };
+      } catch {
+        return null;
+      }
+    }
     function planCore(raw, options = {}) {
       let trace = options.searchTrace;
       const started = Date.now(),
@@ -4479,6 +4586,41 @@
             ? 'Construction search is disabled; no Reset entry was selected.'
             : 'No complete recovery was certified within the available search budget; a route may still exist.',
         };
+      if (!initial.maintenanceScope) {
+        const tracker = { nodes: 0 },
+          repair = retainBaseRepair(s, {
+            ...options,
+            now,
+            deadline,
+            budgetTracker: tracker,
+            maxNodes: Math.max(
+              0,
+              (options.maxNodes ?? 45000) - base.metrics.nodes,
+            ),
+          });
+        base.metrics.nodes += tracker.nodes;
+        base.metrics.retainedBaseRepairNodes = tracker.nodes;
+        base.metrics.elapsedMs = Date.now() - started;
+        if (repair)
+          return {
+            ...repair,
+            metrics: {
+              ...base.metrics,
+              // Only these counters are refreshed by ordinary revalidation.
+              revalidationNodes: repair.metrics.revalidationNodes,
+              gapAccessNodes: repair.metrics.gapAccessNodes,
+              certifiedHorizon: repair.continuation.length,
+              nodes: base.metrics.nodes,
+              retainedBaseRepairNodes: tracker.nodes,
+              elapsedMs: Date.now() - started,
+            },
+            evidence: {
+              ...base.evidence,
+              ...repair.evidence,
+              resetSelection: base.evidence.resetSelection,
+            },
+          };
+      }
       if (!initial.maintenanceScope)
         return {
           ...base,
