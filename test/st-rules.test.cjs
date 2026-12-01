@@ -446,3 +446,46 @@ test('T access optimization agrees on mirrored and high-stack transformed boards
       if (q.reachable) assert.equal(R.replay(s, q.witness).valid, true);
     }
 });
+
+test('same-type identity scope charges both roots, isolates caches and restores on exit', () => {
+  const s = state({ active: 'L', hold: 'L', queue: ['O', 'I', 'T'] });
+  const options = { maxNodes: 10000, now: () => 0, deadline: Infinity };
+  const base = R.placements(s, options);
+  R.withQueries(() => {
+    R.placements(s, options);
+    const split = R.withRootHoldIdentity(s, () => R.placements(s, options));
+    assert.equal(split.complete, true);
+    assert.equal(split.visited, base.visited * 2);
+    assert.equal(split.placements.length, base.placements.length * 2);
+    assert(split.placements.some((p) => p.holdCount === 1));
+    assert.equal(R.placements(s, options).queryCached, true);
+  });
+  for (const cap of [0, 1, 2, 3, 5]) {
+    const result = R.withRootHoldIdentity(s, () =>
+      R.placements(s, { ...options, maxNodes: cap }),
+    );
+    assert.equal(result.visited, cap);
+    assert.equal(result.complete, false);
+  }
+  const revised = { ...s, revision: s.revision + 1 };
+  const revisedBase = R.placements(revised, options);
+  R.withRootHoldIdentity(s, () => {
+    assert.deepEqual(
+      R.placements(revised, options).placements,
+      revisedBase.placements,
+    );
+    assert.deepEqual(
+      R.withRootHoldIdentity(null, () => R.placements(s, options)),
+      base,
+    );
+    assert(R.placements(s, options).placements.some((p) => p.holdCount === 1));
+  });
+  assert.throws(
+    () =>
+      R.withRootHoldIdentity(s, () => {
+        throw Error('sentinel');
+      }),
+    /sentinel/,
+  );
+  assert.deepEqual(R.placements(s, options), base);
+});

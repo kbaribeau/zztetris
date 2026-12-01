@@ -173,6 +173,31 @@
       }
       return Provider.prepare(observe(raw), options);
     }
+    function withRootHoldIdentity(raw, options, run) {
+      let root = null;
+      try {
+        const input = resourceInput(raw, options),
+          facts = Provider.facts(input);
+        const { active, hold } = facts.instances || {};
+        const ids = [active?.id, hold?.id];
+        const refs = [
+          ...(facts.hangingL?.evidence || []).map((x) => x.lId),
+          ...(facts.hangingS?.evidence || []).map((x) => x.sId),
+        ];
+        if (
+          input.status === 'available' &&
+          Provider.bound(raw, input) &&
+          active?.type === hold?.type &&
+          ids.every((id) => Number.isInteger(id) && id > 0) &&
+          ids[0] !== ids[1] &&
+          ids.filter((id) => refs.includes(id)).length === 1
+        )
+          root = observe(raw);
+      } catch {
+        // Keep the existing unavailable/misbound-input rejection path.
+      }
+      return R.withRootHoldIdentity(root, run);
+    }
     function resourceSummary(raw, options = {}) {
       return resourceInput(raw, options).facts;
     }
@@ -12934,7 +12959,10 @@
       observe,
       assess,
       plan: (...args) => M.discloseAdvice(plan(...args)),
-      decide: (...args) => M.discloseAdvice(decide(...args)),
+      decide: (raw, options = {}) =>
+        withRootHoldIdentity(raw, options, () =>
+          M.discloseAdvice(decide(raw, options)),
+        ),
       captureHandoffRecovery,
       resetSelection,
       startPatternHistory: H.start,
@@ -12948,7 +12976,10 @@
       captureOpeningForecast,
       advanceOpeningForecast,
       revalidateOpeningForecast,
-      revalidate: (...args) => M.discloseAdvice(revalidate(...args)),
+      revalidate: (raw, previous, options = {}) =>
+        withRootHoldIdentity(raw, options, () =>
+          M.discloseAdvice(revalidate(raw, previous, options)),
+        ),
       advance: (...args) => M.discloseAdvice(advance(...args)),
       cavityRepairDebt,
       continueCommitment: (...args) =>

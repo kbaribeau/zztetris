@@ -785,6 +785,9 @@
           kind,
           kind === 'placements' ? { ...input, lastEvent: undefined } : input,
           kind === 'placements' ? options.allowHold !== false : null,
+          ...(kind === 'placements' && preservesHoldIdentity(input)
+            ? ['hold-identity']
+            : []),
         ])
       : null;
     const saved = id && ctx.cache.get(id);
@@ -835,6 +838,45 @@
     }
     return value;
   }
+  // One synchronous planner request may distinguish same-type HOLD identities
+  // at its initial public state. Nested scopes restore their caller on all exits.
+  let identityRoot = null;
+  function identityRootKey(s) {
+    const canonical = (x) =>
+      Array.isArray(x)
+        ? x.map(canonical)
+        : x && typeof x === 'object'
+          ? Object.fromEntries(
+              Object.keys(x)
+                .sort()
+                .map((k) => [k, canonical(x[k])]),
+            )
+          : x;
+    return JSON.stringify(
+      canonical([
+        s.board,
+        s.active,
+        s.hold,
+        s.queue,
+        s.canHold,
+        s.streamCursor,
+        s.bag,
+        s.revision,
+      ]),
+    );
+  }
+  function withRootHoldIdentity(raw, run) {
+    const prior = identityRoot;
+    identityRoot = raw ? identityRootKey(createState(raw)) : null;
+    try {
+      return run();
+    } finally {
+      identityRoot = prior;
+    }
+  }
+  function preservesHoldIdentity(s) {
+    return identityRoot !== null && identityRootKey(s) === identityRoot;
+  }
   function placements(s, options = {}) {
     return query('placements', s, options, () => placementsCore(s, options));
   }
@@ -877,7 +919,9 @@
         const next = move(current, 'HOLD');
         if (next === current || next.topOut) break;
         current = next;
-        const key = rootKey(current);
+        const key =
+          rootKey(current) +
+          (preservesHoldIdentity(s) && count % 2 ? ':identity-one-hold' : '');
         if (rootSeen.has(key)) continue;
         rootSeen.add(key);
         roots.push({
@@ -894,7 +938,12 @@
     // roots still compete for the original shortest witness.
     const supplyKeys = unlimited
       ? roots.map((r) =>
-          JSON.stringify([r.state.hold, r.state.queue, r.state.streamCursor]),
+          JSON.stringify([
+            r.state.hold,
+            r.state.queue,
+            r.state.streamCursor,
+            ...(preservesHoldIdentity(s) ? [r.holdCount % 2] : []),
+          ]),
         )
       : null;
     const outcomeRoots = unlimited
@@ -1526,6 +1575,7 @@
     withCoachNoClear,
     coachClearMetrics,
     withQueries,
+    withRootHoldIdentity,
     queryMetrics,
     PROFILE,
     LEGACY_PROFILE,
