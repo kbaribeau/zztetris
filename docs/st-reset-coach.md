@@ -98,16 +98,20 @@ A support-risk trigger is consideration, not an instruction to discard an
 executable ordinary scoring proof. Before selecting a new Reset, the dispatcher
 revalidates an existing ordinary commitment/previous advice. It prefers that
 exact route only if it contains a visible TSD or its non-T prefix resolves both
-scoring-row support deficits. A fresh ordinary search is preferred only when its
-fully checked public continuation contains an actual TSD and no diverted T.
-An active Reset never takes this branch: its two-T completion contract remains.
+scoring-row support deficits. A fresh, fully checked public continuation may also
+take priority if it contains an actual TSD and no diverted T. With no saved route
+to displace, a fresh single non-clearing repair can defer entry when it removes
+both deficits and preserves the currently available T in Hold. This proves the
+ordinary move, not future TSD access. A repair that only reduces the deficits or
+merely leaves a playable board is not enough. An active Reset never takes this
+branch: its two-T completion contract remains.
 
 The pre-entry comparison shares the caller's deadline and node budget. Ordinary
 work, including retained-proof validation, receives at most 80% of nodes and two
-thirds of remaining wall time; 256 nodes within that ordinary allocation are
-reserved for literal preference verification. All spent work is reported even
-when the ordinary candidate is not preferred. Reset receives only the remaining
-budget. Disabled HOLD is enforced again at the preference replay boundary.
+thirds of remaining wall time. A reserve of 256 nodes and up to 50 ms (5% of the
+remaining ordinary slice) leaves room to replay a fresh proof after search.
+All spent work is reported even when the ordinary candidate is not preferred.
+Reset receives only the remaining budget. Disabled HOLD is enforced again at the preference replay boundary.
 
 Reset's expansion beam is still bounded by its configured width. Certification
 scans already-enumerated ranked candidates within the same budget rather than

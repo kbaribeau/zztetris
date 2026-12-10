@@ -521,6 +521,106 @@ test('Reset consideration retains an exact public support repair before entry, n
     assert.ok(a.metrics.nodes <= (bound.maxNodes ?? 45000));
   }
 });
+test('Reset consideration can use a fresh one-lock repair while keeping the T in Hold', () => {
+  const f = require('./support/st-reset-retained-support-alternative.json'),
+    options = {
+      obligationContext: f.obligationContext,
+      patternHistory: f.patternHistory,
+      openingPhase: false,
+      maxNodes: 22000,
+      width: 8,
+      deadline: Infinity,
+    };
+  const result = P.decide(f.initial, options);
+  assert.deepEqual(result.evidence.resetConsideration?.preference, {
+    kind: 'fresh-support-repair',
+    retained: false,
+    afterDeficit: { left: 0, center: 0 },
+  });
+  assert.deepEqual(result.target, f.baselineContinuation[0].event.target);
+  assert.equal(result.continuation.length, 1);
+  assert.equal(result.continuation[0].event.type, 'J');
+  assert.equal(result.continuation[0].event.lines, 0);
+  assert.ok(result.metrics.nodes <= options.maxNodes);
+  const actual = R.replay(f.initial, result.witness);
+  assert.equal(actual.valid, true);
+  assert.equal(actual.state.hold, 'T');
+  assert.deepEqual(actual.events, [result.continuation[0].event]);
+
+  let state = f.initial;
+  for (const p of f.retrospectivePublicContinuation) {
+    const r = R.replay(state, p.witness);
+    assert.equal(r.valid, true);
+    assert.deepEqual(r.events, [p.event]);
+    state = r.state;
+  }
+  const clear = f.retrospectivePublicContinuation.at(-1).event;
+  assert.equal(clear.type, 'T');
+  assert.equal(clear.spin, 'full');
+  assert.equal(clear.lines, 2);
+
+  const noHold = P.decide(f.initial, { ...options, allowHold: false });
+  assert.notEqual(
+    noHold.evidence.resetConsideration?.preference?.kind,
+    'fresh-support-repair',
+  );
+  assert.ok(
+    (noHold.continuation || []).every((p) => !p.witness.includes('HOLD')),
+  );
+});
+test('Reset consideration can verify a scoring prefix when fresh search reaches its own deadline', () => {
+  const fs = require('node:fs'),
+    vm = require('node:vm'),
+    { createRequire } = require('node:module'),
+    file = require.resolve('../st-planner'),
+    req = createRequire(file),
+    source = fs.readFileSync(file, 'utf8'),
+    entry = sourceSeam(
+      source,
+      'function ordinaryPlanRequest(raw, options={}) {',
+    ),
+    returnToDispatcher = sourceSeam(
+      source,
+      'tracker.nodes+=ordinary.metrics?.nodes||0;',
+    ),
+    f = require('./support/st-reset-visible-scoring-alternative.json');
+  let tick = 0,
+    searchDeadline = null;
+  const box = {
+    module: { exports: {} },
+    require: req,
+    Date,
+    trackDeadline: (deadline) => (searchDeadline = deadline),
+    consumeSearchTime: () => (tick = searchDeadline),
+  };
+  vm.runInNewContext(
+    source
+      .replace(entry, entry + 'trackDeadline(options.deadline);')
+      .replace(returnToDispatcher, 'consumeSearchTime();' + returnToDispatcher),
+    box,
+  );
+  const result = box.module.exports.decide(f.initial, {
+    obligationContext: f.obligationContext,
+    patternHistory: f.patternHistory,
+    openingPhase: false,
+    maxNodes: 45000,
+    width: 8,
+    now: () => tick,
+    deadline: 1500,
+  });
+  assert.ok(searchDeadline > 0 && searchDeadline < 1000);
+  assert.equal(
+    result.evidence.resetConsideration?.preference?.kind,
+    'certified-visible-TSD',
+  );
+  assert.ok(
+    result.continuation.some(
+      (p) =>
+        p.event.type === 'T' && p.event.lines === 2 && p.event.spin === 'full',
+    ),
+  );
+  assert.ok(result.metrics.nodes <= 45000);
+});
 test('Reset ordinary probe charges nonzero resource verification work exactly once', () => {
   const fs = require('node:fs'),
     vm = require('node:vm'),

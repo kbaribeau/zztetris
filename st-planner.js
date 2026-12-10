@@ -8963,7 +8963,7 @@
       return R.withCoachNoClear ? R.withCoachNoClear(execute) : execute();
     }
     // A height-risk trigger permits consideration; it does not revoke an actual
-    // public scoring proof or an exact retained repair that removes the deficit.
+    // public scoring proof or a checked repair that removes the deficit.
     function resetOrdinaryPreference(
       raw,
       advice,
@@ -8971,6 +8971,7 @@
       retained,
       options,
       tracker,
+      allowFreshRepair = false,
     ) {
       if (
         !advice?.target ||
@@ -8999,13 +9000,23 @@
         state = replay.state;
       }
       if (tsd) return { kind: 'certified-visible-TSD', retained };
-      const after = retained ? Reset.consider(state, summary) : null;
+      // A fresh one-lock repair can wait when it keeps the currently
+      // available T in Hold and closes both deficits. This is not a proof of
+      // T-spin access, nor permission to displace a saved commitment.
+      const freshRepair =
+        allowFreshRepair &&
+        advice.continuation?.length === 1 &&
+        advice.continuation[0].event?.lines === 0 &&
+        (raw.active?.type === 'T' || raw.hold === 'T') &&
+        state.hold === 'T';
+      const after =
+        retained || freshRepair ? Reset.consider(state, summary) : null;
       return after?.status === 'ordinary-preferred' &&
         after.deficit?.left === 0 &&
         after.deficit?.center === 0
         ? {
-            kind: 'retained-support-repair',
-            retained: true,
+            kind: retained ? 'retained-support-repair' : 'fresh-support-repair',
+            retained,
             afterDeficit: after.deficit,
           }
         : null;
@@ -9082,10 +9093,17 @@
         ordinaryUsed = tracker.nodes;
         if (preference) return finish(retained, preference);
       }
-      if (now() < ordinaryDeadline && tracker.nodes < ordinaryLimit) {
+      const freshBegan = now();
+      if (freshBegan < ordinaryDeadline && tracker.nodes < ordinaryLimit) {
+        // Reserve time as well as nodes for the literal verification. A
+        // cooperative search stop must not consume its verifier's whole slice.
+        const verifyMs = Number.isFinite(ordinaryDeadline)
+          ? Math.min(50, (ordinaryDeadline - freshBegan) * 0.05)
+          : 0;
         const ordinary = ordinaryPlanRequest(raw, {
           ...probe,
           [resetScoringExtension]: true,
+          deadline: ordinaryDeadline - verifyMs,
           maxNodes: Math.max(0, ordinaryLimit - tracker.nodes - 256),
         });
         tracker.nodes += ordinary.metrics?.nodes || 0;
@@ -9099,6 +9117,7 @@
           false,
           probe,
           tracker,
+          !saved?.target,
         );
         ordinaryUsed = tracker.nodes;
         if (preference) return finish(ordinary, preference);
