@@ -367,7 +367,7 @@ test('simulation tracking: player-started Reset begins on the observed lock rath
   );
 });
 
-test('simulation tracking: observed Reset retires opening coaching without an S/L handoff and replays identically', () => {
+test('simulation tracking: a post-TSD Left T without handoff stays in Opening and replays without Reset credit', () => {
   const f = require('./support/st-reset-live-cycle.json'),
     snapshot = E.clone(f.obligationContext);
   snapshot.state.sl.handoff = false;
@@ -409,68 +409,92 @@ test('simulation tracking: observed Reset retires opening coaching without an S/
   assert.equal(summary.locks, 2);
   assert.equal(summary.tracking.total, 0);
   const locks = rows.filter((r) => r.kind === 'lock');
+  assert.equal(snapshot.state.account.firstTsd, true);
   assert.equal(locks[0].request.options.openingPhase, true);
   assert.deepEqual(locks[0].opening, {
-    active: false,
+    active: true,
     clear: null,
     repair: null,
     source: null,
   });
-  assert.equal(locks[1].request.options.openingPhase, false);
+  assert.equal(locks[1].request.options.openingPhase, true);
   assert.equal(
     locks[1].request.options.obligationContext.state.sl.handoff,
     false,
-    'Player-started Reset must not exempt S/L obligations',
+    'The lock cannot manufacture a handoff or exempt S/L obligations',
   );
+  const afterT = locks[1].request.options.obligationContext.state.account;
+  assert.deepEqual(afterT.reset, { status: 'inactive' });
+  assert.deepEqual(afterT.z, snapshot.state.account.z);
+  assert.deepEqual(summary.reset.starts, []);
+  assert.deepEqual(summary.reset.completions, []);
   assert.equal(
-    locks[1].request.options.obligationContext.state.account.reset.remaining,
-    1,
+    summary.coachTransitions.some((t) => t.coach === 'reset'),
+    false,
   );
-  assert.ok(
-    summary.coachTransitions.some(
-      (t) => t.coach === 'reset' && t.afterLock === 1,
-    ),
-  );
-  assert.equal(summary.currentCoach, 'reset');
+  assert.equal(summary.currentCoach, 'opening');
   assert.equal(E.replayRecords(input, rows, actualOpening).verified, true);
 });
 
-test('simulation tracking: imported active Reset overrides heuristic opening initialization without accounting changes', () => {
+test('simulation tracking: a confirmed active Reset can resume; a legacy active Reset without handoff cannot', () => {
   const f = require('./support/st-reset-live-cycle.json'),
     snapshot = E.clone(f.obligationContext);
-  snapshot.state.sl.handoff = false;
   snapshot.state.account.reset = {
     status: 'active',
     remaining: 2,
     firstTId: null,
     inheritedCovered: [],
   };
-  const input = {
-    scenario: 'stable',
-    initial: f.initial,
-    obligationContext: snapshot,
-    future: [],
-    locks: 1,
-  };
-  const session = E.createSession(input, {
-    ...api,
-    startOpeningSession: () => ({
-      active: true,
-      clear: null,
-      repair: null,
-      source: null,
-    }),
-  });
-  assert.deepEqual(session.opening, {
-    active: false,
-    clear: null,
-    repair: null,
-    source: null,
-  });
-  assert.equal(session.request(1, {}).options.openingPhase, false);
-  assert.equal(session.obligationContext.state.sl.handoff, false);
-  assert.deepEqual(
-    session.obligationContext.state.account,
-    snapshot.state.account,
-  );
+  const step = f.steps[0],
+    witness = step.actions.map((a) => a.action);
+  for (const handoff of [true, false]) {
+    const checkpoint = E.clone(snapshot);
+    checkpoint.state.sl.handoff = handoff;
+    const session = E.createSession(
+      {
+        scenario: 'stable',
+        initial: f.initial,
+        obligationContext: checkpoint,
+        future: step.actions.flatMap((a) => a.revealed),
+        locks: 1,
+      },
+      {
+        ...api,
+        startOpeningSession: () => ({
+          active: true,
+          clear: null,
+          repair: null,
+          source: null,
+        }),
+      },
+    );
+    assert.equal(session.opening.active, !handoff);
+    assert.equal(session.request(1, {}).options.openingPhase, !handoff);
+    if (handoff)
+      assert.deepEqual(
+        session.obligationContext.state.account,
+        checkpoint.state.account,
+      );
+    else {
+      assert.equal(session.obligationContext.status, 'unavailable');
+      assert.equal(session.resources.reset, undefined);
+      assert.equal(session.resources.extraZ, undefined);
+    }
+    const proof = R.replay(E.publicObservation(session.state), witness),
+      actual = session.execute({
+        target: proof.events[0].target,
+        witness,
+        hold: witness.includes('HOLD'),
+        evidence: {},
+      });
+    assert.deepEqual(actual.event, step.event);
+    if (handoff) {
+      assert.equal(session.resources.reset.progress, 1);
+      assert.equal(session.resources.extraZ.remaining, 1);
+    } else {
+      assert.equal(session.obligationContext.status, 'unavailable');
+      assert.equal(session.resources.reset, undefined);
+      assert.equal(session.resources.extraZ, undefined);
+    }
+  }
 });
