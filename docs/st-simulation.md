@@ -310,7 +310,8 @@ required, their positive values must sum to `--locks`, and stable starts are
 rejected. The evaluator-only `input.phaseCap` travels with saved inputs and
 protocol hashes, never worker requests. `phase-cap` is a right-censored stop;
 `detail` records its reason and actual handoff boundary. Scoring a TSD does not
-itself count as handoff. Compare handoff rates and shared-horizon outcomes,
+itself count as handoff, nor can a later Opening Left T create a Reset record
+or credit. Compare handoff rates and shared-horizon outcomes,
 not raw length as survival superiority when arms stop at different phase caps.
 
 ### Projected obligation evidence

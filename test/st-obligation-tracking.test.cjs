@@ -414,6 +414,7 @@ test('current tracking: exact Center payment uses one-operation effects, not old
 test('current tracking: actual Reset credit/completion retire one duty without awarding completion credit', () => {
   const x = trial(1, 24);
   assert.equal(x.context.state.account.z.remaining, 0);
+  x.handoff();
   x.begin(false);
   x.begin();
   x.begin();
@@ -481,6 +482,7 @@ test('current tracking: established Z balance cannot disappear while a profile-o
 });
 test('current tracking: active Reset preserves inherited covered duties until current safety retires or translates them', () => {
   const x = trial(1, 24);
+  x.handoff();
   x.begin();
   const before = copy(x.frame);
   before.state.center = { pending: [], debt: [] };
@@ -978,7 +980,9 @@ test('current tracking: classic script exposes the same dependency-free unwired 
 });
 
 test('current tracking: observed Left T auto-start reconciles progress separately from known credit', () => {
-  const source = trial(1, 24).frame;
+  const x = trial(1, 24);
+  x.handoff();
+  const source = x.frame;
   const operation = {
     kind: 'lock',
     piece: { id: 300, type: 'T', bag: 42 },
@@ -1022,6 +1026,12 @@ test('current tracking: observed Left T auto-start reconciles progress separatel
     ];
     const record = { before, after, options: { operation, effects } };
     assert.deepEqual(inspect(record), []);
+    const beforeHandoff = copy(record);
+    beforeHandoff.before.state.sl.handoff = false;
+    beforeHandoff.after.state.sl.handoff = false;
+    assert.equal(beforeHandoff.before.state.account.firstTsd, true);
+    assert.ok(codes(beforeHandoff).includes('reset-start-mismatch'));
+    assert.ok(codes(beforeHandoff).includes('reset-credit-mismatch'));
     for (const status of [
       'reset-started',
       'reset-T-observed',
@@ -1065,10 +1075,10 @@ test('current tracking: unknown history observes Reset progress and first TSD wi
     spin: 'none',
     topOut: false,
   };
-  for (const handoff of [false, true]) {
+  for (const firstTsd of [false, true]) {
     const before = copy(source);
-    before.state.account.firstTsd = !handoff;
-    before.state.sl.handoff = handoff;
+    before.state.account.firstTsd = firstTsd;
+    before.state.sl.handoff = true;
     const after = copy(before);
     after.state.account.reset = {
       status: 'active',

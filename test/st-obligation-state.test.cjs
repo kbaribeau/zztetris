@@ -307,8 +307,9 @@ test('shared state: Center pair payment updates S/L before delayed quality witho
   );
 });
 test('shared state: trusted current JSON imports retain current duties without geometry provenance or history', () => {
-  const x = trial(1, 24),
-    portable = copy(x.state);
+  const x = trial(1, 24);
+  x.handoff();
+  const portable = copy(x.state);
   portable.safety.coveredCells = [[1, 37]];
   portable.safety.notches = {
     version: 2,
@@ -360,6 +361,7 @@ test('shared state: trusted current JSON imports retain current duties without g
 test('shared state: actual Reset completion retires only its duty and emits one credit and completion', () => {
   const x = trial(1, 24);
   assert.equal(x.state.account.z.remaining, 0);
+  x.handoff();
   x.begin();
   const start = copy(x.state);
   assert.equal(start.account.reset.remaining, 2);
@@ -694,6 +696,7 @@ test('shared status: unknown origins stay unknown while trusted current safety a
 });
 test('shared status: active Reset progress is current and disappears after actual completion', () => {
   const x = trial(1, 24);
+  x.handoff();
   x.begin();
   let status = Q.resolve(x.state, context(x));
   assert.deepEqual(status.reset, { status: 'active', progress: 0 });

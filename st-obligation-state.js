@@ -467,6 +467,7 @@
       context,
       projected = false,
       owned = false,
+      replayV1 = false,
     ) {
       const read = projected ? importProjection : importState,
         finish = owned ? finishTransitionOwned : read,
@@ -534,6 +535,28 @@
             same(before.inventory, after.inventory),
           'Reset boundary',
         );
+        check(
+          typeof operation.candidate === 'boolean',
+          'caller Reset decision',
+        );
+        // Strategy owns projected entry; an actual selected marker must not
+        // open a Reset before the controller has recorded a handoff.
+        if (
+          !projected &&
+          !replayV1 &&
+          !state.sl.handoff &&
+          state.account.reset.status !== 'active'
+        )
+          return {
+            state: finish(state),
+            effects: [
+              {
+                domain: 'account',
+                status: 'reset-rejected',
+                reason: 'Reset requires an accepted Opening handoff.',
+              },
+            ],
+          };
         const result = (projected ? O.beginProjectedReset : O.beginReset)(
           state.account,
           {
@@ -656,7 +679,9 @@
             ? O.projectTransitionOwned
             : projected
               ? O.projectTransition
-              : O.transition
+              : replayV1
+                ? O.replayTransitionV1
+                : O.transition
         )(
           state.account,
           { ...operation, centerEffects: center.effects },
@@ -700,6 +725,9 @@
     function transition(current, operation, context) {
       return reduce(current, operation, context);
     }
+    function replayTransitionV1(current, operation, context) {
+      return reduce(current, operation, context, false, false, true);
+    }
     function projectTransition(current, operation, context) {
       return reduce(current, operation, context, true);
     }
@@ -720,7 +748,7 @@
       }
       return reduce(current, captured, context, true, true);
     }
-    function applyActual(
+    function applyActualVersion(
       current,
       {
         inventory,
@@ -731,6 +759,7 @@
         boundary = {},
         references = [],
       },
+      replayV1 = false,
     ) {
       check(
         I.matchesTransition(receipt, inventory, before, action, after),
@@ -748,11 +777,17 @@
               event: after.lastEvent,
             }
           : { ...boundary, kind: 'observe' };
-      return transition(current, operation, {
+      return (replayV1 ? replayTransitionV1 : transition)(current, operation, {
         before: { position: before, inventory },
         after: { position: after, inventory: receipt.next },
         references,
       });
+    }
+    function applyActual(current, options) {
+      return applyActualVersion(current, options);
+    }
+    function applyActualReplayV1(current, options) {
+      return applyActualVersion(current, options, true);
     }
     // Clone and advance existing public identities only. No I.transition call:
     // hypothetical actions must not manufacture actual operation capabilities.
@@ -903,11 +938,13 @@
       VERSION,
       start,
       transition,
+      replayTransitionV1,
       projectTransition,
       projectTransitionOwned,
       ownProjection,
       resolveProjectionOwned,
       applyActual,
+      applyActualReplayV1,
       project,
       resolve,
       resolveProjection,

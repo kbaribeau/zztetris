@@ -8,19 +8,25 @@ subsequent TSD, parity pattern or balanced endpoint is not a completion conditio
 
 ## Observed entry and recommendation
 
-A qualifying actual Left T after an observed first TSD or explicit opening
-handoff starts Reset and counts as T 1 in the same lock, whether advice is
-hidden, pending, declined, or recommending another move. Opening Ts do not
-start Reset. An observed entry also retires any stale Opening coaching state,
-without applying opening handoff exemptions to existing obligations. This is
-factual recognition, not permission to recommend the placement. A later qualifying T can start a fresh episode after an interrupted
-Reset; existing source-profile caveats remain current.
+A qualifying actual Left T after an accepted Opening-to-Midgame handoff starts
+Reset and counts as T 1 in the same lock, whether advice is hidden, pending,
+declined, or recommending another move. The handoff must already be recorded
+before the lock. An actual first TSD is a scoring milestone, not a handoff.
+No Opening T starts or advances a new Reset or earns Reset Z credit. This
+is factual recognition, not permission to recommend the placement. A later
+qualifying T can start a fresh episode after an interrupted Reset; existing
+source-profile caveats remain current. Coach dispatch and ranking are unchanged.
 
 Unknown-origin imports cannot reconstruct their earlier opening or Z account.
-Until an actual TSD or explicit handoff establishes the boundary, a Left T alone
-does not classify an ambiguous imported position as post-opening. Once the
-boundary is observed, Reset progress is tracked while the Z balance stays
-unknown. Native checkpoints preserve these current facts through import/Undo.
+Neither geometry nor an observed TSD establishes an ambiguous imported
+position's handoff. If a handoff is recorded, Reset progress is tracked while
+the earlier Z balance stays unknown. Native checkpoints preserve their supplied
+current facts through import/Undo. Legacy playback verifies historical actions
+under the rules recorded for their prefix rather than silently rewriting the
+past. If a saved active Reset has no handoff, or the tape shows that a Reset
+was started before handoff, the board resumes with accounting unavailable. The
+old tape stays in the original save; its unverified balance and Reset duties
+cannot guide new play.
 
 ## Strategic entry and information
 
@@ -44,8 +50,9 @@ promises an unseen piece or substitutes a seed for public evidence.
 ## Persistent accounting
 
 `st-obligation-context.js` owns current Reset transitions, qualifying T progress
-and the conserved Z balance. Coach-selected markers require current eligibility at the
-selection state; actual player entry is recognized by the shared lock reducer. Workers and native sessions carry structurally validated current
+and the conserved Z balance. Actual coach-selected markers require an accepted
+handoff and current eligibility at the selection state; actual player entry is
+recognized by the shared lock reducer. Workers and native sessions carry structurally validated current
 facts, not an authenticated history tape. HOLD changes possession, not identity
 or bag membership. Caller-owned inverse Undo restores earlier current facts.
 Position-only imports start with unknown earlier allocations and cannot acquire

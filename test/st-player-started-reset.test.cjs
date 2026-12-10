@@ -12,13 +12,14 @@ const player = require('./support/current-player.cjs'),
 const clone = (x) => JSON.parse(JSON.stringify(x)),
   left = ['L', 'L', 'L', 'HD'],
   f = require('./support/st-reset-live-cycle.json');
-function trial(until = 24) {
+function trial(until = 24, { handoff = until >= 24 } = {}) {
   const source = require('./support/st-resource-trial-1.json'),
     x = player(source.initial);
   for (const step of source.steps) {
     if (x.locks === until) break;
     x.act(step.action, step.revealed);
   }
+  if (handoff) x.handoff();
   return x;
 }
 const facts = (x) => C.resolve(x.context, { position: x.position });
@@ -149,7 +150,7 @@ test('player Reset: explicit unknown-origin handoff tracks both Ts without inven
   assert.equal(x.state.account.allocationVerified, false);
 });
 
-test('player Reset: observed unknown-origin TSD establishes a boundary, not an opening allowance', () => {
+test('player Reset: observed unknown-origin TSD alone establishes neither handoff nor an opening allowance', () => {
   const source = require('../st-fixtures').get('direct-double').observation,
     position = R.migrateState({ ...source, queue: ['T', 'I'], bag: null }),
     x = player(position, { fresh: false });
@@ -162,7 +163,7 @@ test('player Reset: observed unknown-origin TSD establishes a boundary, not an o
   assert.equal(x.state.account.allocationVerified, false);
   assert.equal(facts(x).extraZ.remaining, null);
   x.lock(left);
-  assert.equal(facts(x).reset.progress, 1);
+  assert.equal(facts(x).reset.status, 'inactive');
   assert.equal(facts(x).extraZ.remaining, null);
   assert.equal(Policy.consider(x.position, facts(x)).status, 'unknown-history');
   const saved = Session.create(x.position, {
@@ -339,7 +340,7 @@ test('player Reset: malformed unknown pre-clear duties reject before an actual T
   assert.throws(() => O.importState(raw), /unknown pre-clear allocation/);
 });
 
-test('player Reset UI: manual post-TSD entry retires stale Opening coaching without exempting current S/L or Center work', () =>
+test('player Reset UI: a post-TSD Left T preserves Opening, pending obligations and Z balance before handoff', () =>
   withPage('st-lab.html', { storage: { stGuideVisible: 'false' } }, (g) => {
     const source = require('./support/st-resource-trial-1.json'),
       stream = [
@@ -376,10 +377,9 @@ test('player Reset UI: manual post-TSD entry retires stale Opening coaching with
     assert.ok(g.window.stLab.resources.hangingS.evidence.length);
     for (const a of left) g.window.stLab.act(a);
     const after = clone(g.window.stLab.exportSession());
-    assert.equal(g.element('#st-phase-name').textContent, 'Reset');
-    assert.equal(after.coaching.openingPhase, false);
-    assert.equal(after.coaching.openingClear, null);
-    assert.equal(after.coaching.openingSource, null);
+    assert.equal(g.element('#st-phase-name').textContent, 'Opening');
+    assert.equal(after.coaching.openingPhase, true);
+    assert.equal(after.coaching.obligationContext.state.sl.handoff, false);
     assert.deepEqual(
       after.coaching.obligationContext.state.center,
       prior.coaching.obligationContext.state.center,
@@ -392,9 +392,9 @@ test('player Reset UI: manual post-TSD entry retires stale Opening coaching with
     assert.equal(g.element('#st-phase-name').textContent, 'Opening');
     assert.equal(g.window.stLab.exportSession().coaching.openingPhase, true);
     for (const a of left) g.window.stLab.act(a);
-    assert.equal(g.element('#st-phase-name').textContent, 'Reset');
-    assert.equal(g.window.stLab.resources.reset.progress, 1);
-    assert.equal(g.window.stLab.resources.extraZ.remaining, 1);
+    assert.equal(g.element('#st-phase-name').textContent, 'Opening');
+    assert.equal(g.window.stLab.resources.reset.progress, 0);
+    assert.equal(g.window.stLab.resources.extraZ.remaining, 0);
   }));
 
 test('player Reset: native transport clears contradictory Opening metadata without changing obligations', () => {

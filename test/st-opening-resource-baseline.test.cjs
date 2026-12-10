@@ -316,8 +316,8 @@ test('opener resources: intervening non-scoring T keeps settled allocation but b
   for (let i = 0; i < 3; i++) a.lock(['L', 'L', 'L', 'HD']);
   assert.equal(a.state.lastEvent.type, 'T');
   assert.equal(a.state.lastEvent.lines, 0);
-  assert.equal(a.account.profile.departure, false);
-  assert.equal(a.account.reset.remaining, 1);
+  assert.equal(a.account.profile.departure, true);
+  assert.deepEqual(a.account.reset, { status: 'inactive' });
   assert.equal(a.account.allocationVerified, true);
   assert.equal(a.account.mandatoryZ, false);
   assert.equal(a.account.qualityCandidate, false);

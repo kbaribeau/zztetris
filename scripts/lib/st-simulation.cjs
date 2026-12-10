@@ -256,7 +256,7 @@ function importCurrent(snapshot, position) {
       clone(current.inventory.knowledge),
       'Current public bag disagrees with supplied inventory',
     );
-  return current;
+  return Context.forLive(current, { position });
 }
 // Record only clock samples used by post-lock proof recertification. The real
 // 150 ms budget is unchanged. Replay feeds the same samples through every

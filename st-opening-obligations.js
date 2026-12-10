@@ -29,8 +29,8 @@
  * Reset has progress zero; completion is an effect, not a retained episode.
  * Trusted snapshots undergo structural checks, never provenance replay.
  * Unknown origins retain observed first-TSD/Reset facts but never acquire an
- * opening allocation or numeric Z balance from them. An ambiguous imported
- * opening phase stays ambiguous until an observed TSD or explicit handoff.
+ * opening allocation or numeric Z balance from them. Reset needs an explicit
+ * prior handoff; even an observed TSD does not establish it.
  */
 (function (root, factory) {
   const api =
@@ -554,6 +554,7 @@
       context,
       projected = false,
       owned = false,
+      replayV1 = false,
     ) {
       const state = owned
           ? copyProjection(current)
@@ -617,7 +618,10 @@
         rightZ =
           e.type === 'Z' && e.lines === 0 && e.cells.every(([x]) => x >= 8),
         place = region(e);
-      const postOpening = wasFirst || context.before.handoff === true;
+      // A first TSD records scoring, not the end of Opening. Only historical
+      // version-1 playback uses the former shortcut to verify old checkpoints.
+      const postOpening =
+        context.before.handoff === true || (replayV1 && wasFirst);
       if (
         state.reset.status !== 'active' &&
         postOpening &&
@@ -889,6 +893,9 @@
     function transition(current, operation, context) {
       return reduce(current, operation, context);
     }
+    function replayTransitionV1(current, operation, context) {
+      return reduce(current, operation, context, false, false, true);
+    }
     function projectTransition(current, operation, context) {
       return reduce(current, operation, context, true);
     }
@@ -905,6 +912,7 @@
       resolveProjectionOwned,
       start,
       transition,
+      replayTransitionV1,
       projectTransition,
       beginReset,
       beginProjectedReset,

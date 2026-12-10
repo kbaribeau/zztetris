@@ -318,6 +318,7 @@
     }
     // Optional review evidence, never planner input or accounting authority. The
     // origin is an imported checkpoint, not a claim about the game before it.
+    const REPLAY_VERSION = 2;
     const REPLAY_LIMITS = Object.freeze({ steps: 2048, bytes: 512 * 1024 });
     const replaySizes = new WeakMap();
     const canonical = (x) =>
@@ -366,16 +367,17 @@
       const p = position(state),
         context = Context.exportState(current);
       const result = {
-        schemaVersion: 1,
+        schemaVersion: REPLAY_VERSION,
         coverage,
         boundary,
         origin: { position: p, obligationContext: context },
         steps: [],
+        legacyPrefixSteps: 0,
       };
       return JSON.stringify(result).length <= REPLAY_LIMITS.bytes
         ? result
         : {
-            schemaVersion: 1,
+            schemaVersion: REPLAY_VERSION,
             coverage: 'unavailable',
             reason: 'checkpoint-limit',
           };
@@ -388,6 +390,14 @@
           ? replayStart(before, current, 'interrupted', 'truncated')
           : tape || replayStart(before, current);
       if (base.coverage === 'unavailable') return base;
+      // A validated old tape can be extended without changing the history it
+      // records. Only its original prefix uses the old accounting definition.
+      if (base.schemaVersion === 1)
+        base = {
+          ...base,
+          schemaVersion: REPLAY_VERSION,
+          legacyPrefixSteps: base.steps.length,
+        };
       const size = replaySizes.get(base) ?? JSON.stringify(base).length,
         extra = JSON.stringify(step).length + 1;
       if (
@@ -401,7 +411,7 @@
         (base === tape ? size : JSON.stringify(base).length) + extra;
       if (bytes > REPLAY_LIMITS.bytes)
         return {
-          schemaVersion: 1,
+          schemaVersion: REPLAY_VERSION,
           coverage: 'unavailable',
           reason: 'step-limit',
         };
@@ -412,7 +422,7 @@
       if (raw?.coverage === 'unavailable') {
         replayCheck(
           replayKeys(raw, ['schemaVersion', 'coverage', 'reason']) &&
-            raw.schemaVersion === 1 &&
+            [1, REPLAY_VERSION].includes(raw.schemaVersion) &&
             ['checkpoint-limit', 'step-limit'].includes(raw.reason),
           'unavailable evidence',
         );
@@ -424,6 +434,7 @@
           coverage: 'unavailable',
         };
       }
+      const legacy = raw?.schemaVersion === 1;
       replayCheck(
         replayKeys(raw, [
           'schemaVersion',
@@ -431,7 +442,9 @@
           'boundary',
           'origin',
           'steps',
-        ]) && raw.schemaVersion === 1,
+          ...(legacy ? [] : ['legacyPrefixSteps']),
+        ]) &&
+          (legacy || raw.schemaVersion === REPLAY_VERSION),
         'envelope',
       );
       replayCheck(
@@ -458,6 +471,15 @@
           JSON.stringify(raw).length <= REPLAY_LIMITS.bytes,
         'retention limit',
       );
+      const legacyPrefixSteps = legacy
+        ? raw.steps.length
+        : raw.legacyPrefixSteps;
+      replayCheck(
+        Number.isInteger(legacyPrefixSteps) &&
+          legacyPrefixSteps >= 0 &&
+          legacyPrefixSteps <= raw.steps.length,
+        'legacy accounting prefix',
+      );
       let state = replayPosition(raw.origin.position),
         context = pairedContext(
           state,
@@ -466,7 +488,12 @@
           }),
         );
       const events = [];
-      for (const step of raw.steps) {
+      let legacyOpeningReset =
+        !context.state?.sl.handoff &&
+        context.state?.account.reset.status === 'active';
+      for (const [i, step] of raw.steps.entries()) {
+        const replayV1 = i < legacyPrefixSteps,
+          afterHandoff = context.state?.sl.handoff;
         if (Object.hasOwn(step || {}, 'action')) {
           replayCheck(
             replayKeys(step, ['action', 'revealed']) &&
@@ -508,11 +535,20 @@
                 'reveal contradicts bag',
               );
             }
-          context = Context.applyActual(context, {
+          const transition = (
+            replayV1 ? Context.applyActualReplayV1 : Context.applyActual
+          )(context, {
             before,
             action: step.action,
             after: state,
-          }).context;
+          });
+          if (
+            replayV1 &&
+            !afterHandoff &&
+            transition.effects.some((e) => e.status === 'reset-started')
+          )
+            legacyOpeningReset = true;
+          context = transition.context;
           if (state.lastEvent) events.push(clone(state.lastEvent));
         } else if (Object.hasOwn(step || {}, 'boundary')) {
           replayCheck(
@@ -534,13 +570,28 @@
             'accounting marker',
           );
           if (step.marker === 'handoff')
-            context = Context.handoff(context, { position: state }).context;
-          else if (step.marker === 'begin-reset')
-            context = Context.beginReset(context, {
-              position: state,
-              candidate: true,
-            }).context;
-          else if (step.marker === 'accept-left-repair') {
+            context = replayV1
+              ? Context.replayMarkerV1(context, state, { kind: 'handoff' })
+                  .context
+              : Context.handoff(context, { position: state }).context;
+          else if (step.marker === 'begin-reset') {
+            const transition = replayV1
+              ? Context.replayMarkerV1(context, state, {
+                  kind: 'begin-reset',
+                  candidate: true,
+                })
+              : Context.beginReset(context, {
+                  position: state,
+                  candidate: true,
+                });
+            if (
+              replayV1 &&
+              !afterHandoff &&
+              transition.effects.some((e) => e.status === 'reset-started')
+            )
+              legacyOpeningReset = true;
+            context = transition.context;
+          } else if (step.marker === 'accept-left-repair') {
             replayCheck(
               replayKeys(step.repair, ['cells', 'resultProfile']) &&
                 Array.isArray(step.repair.cells) &&
@@ -558,11 +609,17 @@
                 ),
               'Left repair properties',
             );
-            const accepted = Context.acceptLeftRepair(context, {
-              position: state,
-              repair: step.repair,
-              checked: true,
-            });
+            const accepted = replayV1
+              ? Context.replayMarkerV1(context, state, {
+                  kind: 'accept-left-repair',
+                  repair: step.repair,
+                  checked: true,
+                })
+              : Context.acceptLeftRepair(context, {
+                  position: state,
+                  repair: step.repair,
+                  checked: true,
+                });
             replayCheck(accepted.goalId !== null, 'unaccepted Left repair');
             context = accepted.context;
           } else replayCheck(false, 'unknown accounting marker');
@@ -582,6 +639,7 @@
         obligationContext: context,
         events,
         coverage: raw.coverage,
+        legacyOpeningReset,
       };
     }
     const replay = Object.freeze({
@@ -710,12 +768,32 @@
         state,
         Context.importState(c.obligationContext, { position: state }),
       );
+      // Verify the supplied archive as written before deciding what, if any,
+      // accounting can be used for playing this position again.
+      const recording =
+          input.replay === undefined || input.replay === null
+            ? null
+            : replayValidate(input.replay, state, obligationContext),
+        live = Context.forLive(obligationContext, {
+          position: state,
+          historicalOpeningReset: Boolean(recording?.legacyOpeningReset),
+        }),
+        quarantined = live !== obligationContext;
+      if (quarantined) {
+        warnings.push(
+          'The position was restored without obligation accounting. The saved Reset lacks a verified Opening handoff; its earlier actions remain in the original file.',
+        );
+        c.openingSource = null;
+        c.openingClear = null;
+        c.openingRepair = null;
+      }
       const patternHistory =
         obligationContext.status === 'available'
           ? clone(obligationContext.state.safety.notches)
           : PH.snapshot(state, c.patternHistory);
       if (PH.resolve(state, patternHistory).status === 'invalid-history')
         throw Error('Invalid current notch checkpoint.');
+      obligationContext = live;
       const observedReset =
         obligationContext.state?.account.reset.status === 'active';
       if (observedReset && c.openingPhase) {
@@ -748,7 +826,8 @@
         );
       let previous = null,
         commitment = null;
-      const pendingLHint = differentCoach
+      const discardAdvice = differentCoach || quarantined;
+      const pendingLHint = discardAdvice
         ? null
         : portablePendingLHint(c.pendingLHint);
       if (
@@ -759,7 +838,7 @@
         warnings.push(
           'Transient handoff routing was discarded; advice remains subject to fresh validation.',
         );
-      if (differentCoach && (c.previous || c.commitment))
+      if (discardAdvice && (c.previous || c.commitment))
         warnings.push(
           'Saved coach advice and construction commitments were discarded for fresh planning.',
         );
@@ -769,7 +848,7 @@
       )
         warnings.push('Saved risky advice was discarded for fresh planning.');
       if (
-        !differentCoach &&
+        !discardAdvice &&
         c.previous &&
         c.previous.recommendation?.kind !== 'risky' &&
         c.previous.status !== 'recommended-risky-placement'
@@ -781,7 +860,7 @@
           warnings.push('Stale or invalid previous advice was discarded.');
       }
       if (
-        !differentCoach &&
+        !discardAdvice &&
         c.commitment &&
         !['risky', 'immediate'].includes(
           c.commitment.advice?.recommendation?.kind,
@@ -820,12 +899,8 @@
         );
       // Candidates remain subject to the normal planner's resource, access, source
       // and construction revalidation. Import never displays them as advice.
-      const recorded =
-        input.replay === undefined || input.replay === null
-          ? null
-          : replayValidate(input.replay, state, obligationContext).tape;
       return {
-        replay: recorded,
+        replay: quarantined ? null : (recording?.tape ?? null),
         suggestedFileName: exportFilename(input.suggestedFileName),
         state,
         search,

@@ -632,9 +632,7 @@
       event.cells.length === 4 &&
       event.cells.every(([x]) => x >= 0 && x < 4);
     const autoStart =
-      leftT &&
-      b.reset.status !== 'active' &&
-      (b.firstTsd || before.state.sl.handoff);
+      leftT && b.reset.status !== 'active' && before.state.sl.handoff;
     const qualified =
       leftT &&
       (autoStart || (b.reset.status === 'active' && p.id !== b.reset.firstTId));
@@ -743,7 +741,10 @@
         if (remaining !== 0 || !has('reset-completed')) add('reset-duty-lost');
       } else if (!has('reset-invalidated')) add('reset-duty-lost');
     } else if (a.reset.status === 'active') {
-      const selected = operation.kind === 'begin-reset' && b.z.remaining === 0;
+      const selected =
+        operation.kind === 'begin-reset' &&
+        before.state.sl.handoff &&
+        b.z.remaining === 0;
       if (
         !has('reset-started') ||
         !(selected || autoStart) ||

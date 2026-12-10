@@ -251,6 +251,7 @@ test('inverse page: accepted Begin Reset marker is reversed with the pre-input c
     };
     account.z = { remaining: 0, uncredited: 'none' };
     current.state.sl.foundationOpen = false;
+    current.state.sl.handoff = true;
     const Session = require('../st-session'),
       saved = Session.create(g.snapshot(), {
         obligationContext: current,

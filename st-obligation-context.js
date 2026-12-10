@@ -264,9 +264,33 @@
         boundary: freeze({ ...boundary }),
       });
     }
-    function applyActual(
+    // Old files can prove that their former tracker recorded a Reset without
+    // any handoff. That is evidence about the file, not authority for future
+    // credits, opening exemptions or Reset coaching. Keep the public game and
+    // inventory, but do not claim a repaired allowance or recovered duties.
+    function quarantine(current, historicalOpeningReset = false) {
+      if (current.status !== 'available') return current;
+      if (
+        !historicalOpeningReset &&
+        (current.state.sl.handoff ||
+          current.state.account.reset.status !== 'active')
+      )
+        return current;
+      return unavailable(current, current.inventory, current.boundary, {
+        message: 'Saved Reset accounting lacks a verified Opening handoff.',
+      });
+    }
+    function forLive(
+      current,
+      { position, historicalOpeningReset = false } = {},
+    ) {
+      bound(current, position);
+      return quarantine(current, historicalOpeningReset);
+    }
+    function applyActualVersion(
       current,
       { before, action, after, receipt, references = [] } = {},
+      replayV1 = false,
     ) {
       bound(current, before);
       const actual =
@@ -286,6 +310,21 @@
         action === 'HD'
           ? advanceBoundary(current.boundary, after)
           : { boundary: current.boundary, operation: {} };
+      if (!replayV1) {
+        const live = quarantine(current);
+        if (live !== current)
+          return {
+            context: unavailable(live, actual.next, boundary, live.reason),
+            effects: [
+              {
+                domain: 'accounting',
+                status: 'unavailable',
+                reason: live.reason,
+              },
+            ],
+            receipt: actual,
+          };
+      }
       if (current.status === 'unavailable')
         return {
           context: unavailable(current, actual.next, boundary, current.reason),
@@ -293,15 +332,18 @@
           receipt: actual,
         };
       try {
-        const result = Q.applyActual(current.state, {
-          inventory: current.inventory,
-          before,
-          action,
-          after,
-          receipt: actual,
-          boundary: operation,
-          references,
-        });
+        const result = (replayV1 ? Q.applyActualReplayV1 : Q.applyActual)(
+          current.state,
+          {
+            inventory: current.inventory,
+            before,
+            action,
+            after,
+            receipt: actual,
+            boundary: operation,
+            references,
+          },
+        );
         namespace(actual.next, result.state);
         const context = seal({
           schemaVersion: VERSION,
@@ -326,18 +368,50 @@
         };
       }
     }
-    function marker(current, position, operation, references) {
+    function applyActual(current, options) {
+      return applyActualVersion(current, options);
+    }
+    // Only native tape verification calls this. No live transition or
+    // coach projection may use the pre-handoff legacy observation rule.
+    function applyActualReplayV1(current, options) {
+      return applyActualVersion(current, options, true);
+    }
+    function marker(
+      current,
+      position,
+      operation,
+      references,
+      replayV1 = false,
+    ) {
       bound(current, position);
       check(
         current.status === 'available',
         'accounting is unavailable; import a current checkpoint to restore it',
       );
+      if (!replayV1) {
+        const live = quarantine(current);
+        if (live !== current)
+          return {
+            context: live,
+            effects: [
+              {
+                domain: 'accounting',
+                status: 'unavailable',
+                reason: live.reason,
+              },
+            ],
+          };
+      }
       const publicContext = { position, inventory: current.inventory };
-      const result = Q.transition(current.state, operation, {
-        before: publicContext,
-        after: publicContext,
-        references,
-      });
+      const result = (replayV1 ? Q.replayTransitionV1 : Q.transition)(
+        current.state,
+        operation,
+        {
+          before: publicContext,
+          after: publicContext,
+          references,
+        },
+      );
       namespace(current.inventory, result.state);
       return {
         context: seal({ ...current, state: result.state }),
@@ -361,6 +435,9 @@
         references,
       );
     }
+    function replayMarkerV1(current, position, operation) {
+      return marker(current, position, operation, [], true);
+    }
     // Records acceptance only. The caller has already checked current route,
     // supply, access and endpoint rules; this marker grants no move permission.
     function acceptLeftRepair(
@@ -375,7 +452,7 @@
       );
     }
     function resolve(current, { position } = {}) {
-      bound(current, position);
+      current = forLive(current, { position });
       if (current.status === 'unavailable')
         return {
           status: 'unavailable',
@@ -409,9 +486,12 @@
     return Object.freeze({
       VERSION,
       start,
+      forLive,
       applyActual,
+      applyActualReplayV1,
       handoff,
       beginReset,
+      replayMarkerV1,
       acceptLeftRepair,
       advanceBoundary,
       resolve,

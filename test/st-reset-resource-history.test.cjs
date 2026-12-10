@@ -10,15 +10,51 @@ const clone = (x) => JSON.parse(JSON.stringify(x)),
   leftT = ['L', 'L', 'L', 'HD'];
 // Entry permission is explicit in these accounting cases. Reset strategy timing
 // stays separately tested by st-reset-coach; this driver does not replace it.
-function run(until = 24) {
+function run(until = 24, { handoff = true } = {}) {
   const x = require('./support/current-player.cjs')(fixture.initial);
   for (const step of fixture.steps) {
     if (x.locks >= until) break;
     x.act(step.action, step.revealed);
   }
+  if (handoff) x.handoff();
   return x;
 }
 const facts = (x) => Context.resolve(x.context, { position: x.position });
+test('Reset boundary: a real first TSD plus an exhausted allowance cannot start Reset during Opening', () => {
+  const x = run(24, { handoff: false });
+  assert.equal(x.state.account.firstTsd, true);
+  assert.equal(x.state.sl.handoff, false);
+  assert.equal(facts(x).extraZ.remaining, 0);
+  assert.equal(x.begin().effects[0].status, 'reset-rejected');
+  for (const witness of [leftT, ...Array(4).fill(['HD']), leftT]) {
+    const before = facts(x).extraZ.remaining;
+    x.lock(witness);
+    if (x.position.lastEvent.type === 'T')
+      assert.equal(facts(x).extraZ.remaining, before);
+    assert.equal(facts(x).reset.status, 'inactive');
+    assert.equal(
+      x.last.effects.some((e) => e.status.startsWith('reset-')),
+      false,
+    );
+  }
+});
+test('Reset boundary: the same Left T after the handoff counts as T1, and the distinct second T completes it', () => {
+  const x = run();
+  x.lock(leftT);
+  assert.equal(facts(x).reset.progress, 1);
+  assert.equal(facts(x).extraZ.remaining, 1);
+  assert.deepEqual(
+    x.last.effects
+      .filter((e) => e.status.startsWith('reset-'))
+      .map((e) => e.status),
+    ['reset-started', 'reset-T-observed', 'reset-T-credited'],
+  );
+  for (let i = 0; i < 4; i++) x.lock(['HD']);
+  x.lock(leftT);
+  assert.equal(facts(x).reset.status, 'inactive');
+  assert.equal(facts(x).extraZ.remaining, 1);
+  assert.ok(x.last.effects.some((e) => e.status === 'reset-completed'));
+});
 test('Reset current account: two actual Left Ts credit once each, preserving intervening spending', () => {
   const x = run(),
     before = clone(x.state);
@@ -47,17 +83,17 @@ test('Reset current account: two actual Left Ts credit once each, preserving int
   const credit = x.last.effects.find((e) => e.status === 'reset-T-credited');
   assert(credit);
   assert.notEqual(credit.pieceId, first);
-  const oldS = effects.find(
+  const oldTarget = effects.find(
     (e) =>
-      e.domain === 'sl' && e.status === 'compacted' && e.subject?.sId === 25,
+      e.domain === 'center' && e.status === 'invalidated' && e.rootId === 25,
   );
   assert.ok(
-    oldS,
-    'Actual invalidation compacts S25 rather than paying or erasing it',
+    oldTarget,
+    'Handoff exempts inherited S25; during Reset its exact Center target still invalidates on the actual lock',
   );
   assert.ok(
-    x.state.sl.uncertainty.S[oldS.severity] > 0,
-    'Its unresolved consequence survives Reset completion as a current count',
+    facts(x).hangingS.evidence.some((e) => e.bag === 4 && e.lId === 29),
+    'The new post-handoff S/L dependency survives Reset completion',
   );
   assert.deepEqual(
     Context.importState(Context.exportState(x.context), {

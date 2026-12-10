@@ -322,6 +322,106 @@ test('session replay: accepted accounting markers replay, then Undo discards the
     assert.equal(read(g).x.replay.steps.at(-1).marker, 'begin-reset');
   }));
 
+test('session replay: validate an old Opening Reset historically but do not resume it or its allowance', () => {
+  const source = require('./support/st-resource-trial-1.json'),
+    p = require('./support/current-player.cjs')(source.initial);
+  for (const step of source.steps) {
+    if (p.locks === 24) break;
+    p.act(step.action, step.revealed);
+  }
+  assert.equal(p.state.account.firstTsd, true);
+  assert.equal(p.state.sl.handoff, false);
+  const { legacyPrefixSteps: _, ...fresh } = S.replay.start(
+      p.position,
+      p.context,
+    ),
+    moves = ['L', 'L', 'L'].map((action) => ({ action, revealed: [] })),
+    oldBoundary = { ...fresh, schemaVersion: 1, steps: moves };
+  for (const step of moves) p.act(step.action);
+  const beforeLock = { position: p.position, context: p.context },
+    drop = { action: 'HD', revealed: [] },
+    continued = S.replay.record(
+      oldBoundary,
+      beforeLock.position,
+      beforeLock.context,
+      drop,
+    );
+  p.act('HD');
+  assert.equal(p.state.account.reset.status, 'inactive');
+  assert.equal(continued.schemaVersion, 2);
+  assert.equal(continued.legacyPrefixSteps, 3);
+  assert.deepEqual(continued.steps, [...moves, drop]);
+  S.replay.validate(continued, p.position, p.context);
+  assert.throws(
+    () =>
+      S.replay.validate(
+        { ...continued, legacyPrefixSteps: 4 },
+        p.position,
+        p.context,
+      ),
+    /endpoint accounting mismatch/,
+  );
+  // The old rule credited T26 as Reset T1, despite no recorded handoff.
+  const oldCurrent = C.exportState(p.context);
+  oldCurrent.state.account.z.remaining = 1;
+  oldCurrent.state.account.profile.departure = false;
+  oldCurrent.state.account.reset = {
+    status: 'active',
+    remaining: 1,
+    firstTId: 26,
+    inheritedCovered: [],
+  };
+  const oldTape = { ...oldBoundary, steps: [...moves, drop] },
+    archived = C.importState(oldCurrent, { position: p.position }),
+    saved = S.create(p.position, {
+      obligationContext: oldCurrent,
+      replay: oldTape,
+    }),
+    imported = S.prepare(saved);
+  const historical = S.replay.validate(saved.replay, p.position, archived);
+  assert.deepEqual(historical.tape, oldTape);
+  assert.deepEqual(C.exportState(historical.obligationContext), oldCurrent);
+  assert.equal(historical.legacyOpeningReset, true);
+  assert.deepEqual(imported.state.board, p.position.board);
+  assert.equal(imported.replay, null);
+  assert.equal(imported.obligationContext.status, 'unavailable');
+  assert.equal(imported.obligationContext.state, null);
+  assert.ok(
+    imported.warnings.some((s) => s.includes('verified Opening handoff')),
+  );
+  assert.equal(C.resolve(archived, { position: p.position }).reset, undefined);
+  assert.equal(
+    C.handoff(archived, { position: p.position }).context.status,
+    'unavailable',
+  );
+  assert.equal(
+    S.prepare({ ...saved, replay: undefined }).obligationContext.status,
+    'unavailable',
+  );
+  const provider = require('../st-resource-provider');
+  assert.equal(
+    provider.prepare(p.position, { obligationContext: oldCurrent }).status,
+    'unavailable',
+  );
+  for (const original of [imported.obligationContext, archived]) {
+    let current = original,
+      state = p.position;
+    for (const action of ['HD', 'HD', 'HD', 'HD', 'L', 'L', 'L', 'HD']) {
+      const before = state;
+      state = R.move(state, action);
+      const got = C.applyActual(current, { before, after: state, action });
+      current = got.context;
+      assert.equal(got.receipt.accepted, true);
+      assert.equal(current.status, 'unavailable');
+      assert.ok(got.effects.every((e) => !e.status.startsWith('reset-')));
+    }
+    assert.equal(state.lastEvent.type, 'T');
+    assert.equal(state.lastEvent.lines, 0);
+    assert.ok(state.lastEvent.cells.every(([x]) => x < 4));
+    assert.equal(C.resolve(current, { position: state }).extraZ, undefined);
+  }
+});
+
 test('session replay: large valid old checkpoints preserve import and gameplay with explicit unavailable history', () =>
   withPage('st-lab.html', hidden, (g) => {
     const raw = clone(fixture.beforeLock65);
@@ -339,7 +439,7 @@ test('session replay: large valid old checkpoints preserve import and gameplay w
       raw.coaching.obligationContext,
     );
     assert.deepEqual(saved.replay, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       coverage: 'unavailable',
       reason: 'checkpoint-limit',
     });

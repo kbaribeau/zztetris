@@ -237,6 +237,7 @@
             'Legacy resource contexts are unsupported; supply a current obligationContext or explicitly import a position.',
           );
         else context = C.start(raw, { fresh: false });
+        context = C.forLive(context, { position: raw });
         // Old standalone callers may carry a translated/broken notch checkpoint
         // beside resource input. Accept only a current notch checkpoint at this boundary.
         // Native current Context already owns safety and ignores this sidecar.

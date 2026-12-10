@@ -20,7 +20,7 @@ The last selected play mode is saved locally as `stLabMode`; unknown or retired 
 
 ## Play
 
-- The first badge above the field names **Opening**, **Mid-game**, or **Reset**. A qualifying post-opening player Left T starts observed Reset and counts as its first T, independently of advice. Selecting new Reset advice still requires known current opening allocation and late Midgame eligibility; unknown or out-of-profile observed Reset does not grant supported advice. Its second actual zero-clear T wholly in Left ends the phase immediately, even if Midgame must rebuild support. Undo and native session checkpoints restore actual progress. A search miss, quad cleanup or Restart does not invent a Reset. Placement explanations remain below the board. See the [Reset contract](docs/st-reset-coach.md).
+- The first badge above the field names **Opening**, **Mid-game**, or **Reset**. A qualifying player Left T starts observed Reset and counts as its first T only after the accepted Opening handoff, independently of advice. The first TSD alone does not end Opening. Selecting new Reset advice still requires known current opening allocation and late Midgame eligibility; unknown or out-of-profile observed Reset does not grant supported advice. Its second actual zero-clear T wholly in Left ends the phase immediately, even if Midgame must rebuild support. Undo and native session checkpoints restore actual progress. A search miss, quad cleanup or Restart does not invent a Reset. Placement explanations remain below the board. See the [Reset contract](docs/st-reset-coach.md).
 - **Undo last placement** (configured Undo key, default T) restores the start of the previous completed placement, before its holds, moves and rotations. It also discards any movement of the current piece. Undo is available after a top-out or finite-queue exhaustion. The last 100 placements are retained; restart, mode changes and imports clear this history. Redo is not currently offered in the ST Lab.
 - Undo preserves the same generated piece sequence using a private append-only tape and rewindable cursor. It restores public bag evidence, stream position, opening phase and any saved coaching commitment, then requests fresh validation. Private tape/history never enter advice requests or exported snapshots; already-seen future pieces are not treated as currently visible. Late worker replies are rejected by worker identity and request/revision checks; a session import may preserve its saved revision for source-proof replay.
 
@@ -295,7 +295,7 @@ behavior. Selecting a play mode replaces the imported session origin.
 
 ### Played-history replay evidence
 
-Optional top-level `replay` (its own `schemaVersion: 1`) records a public origin
+Optional top-level `replay` (its own `schemaVersion: 2`) records a public origin
 position and current obligation checkpoint, accepted movement/HOLD/rotation/HD
 inputs, and only the letters actually revealed into preview after each input.
 Accepted handoff, Begin Reset and Left-repair accounting markers are recorded
@@ -304,6 +304,12 @@ accounting transitions, checking the exact current position and Context. This
 establishes internal consistency from the supplied checkpoint, not authenticity,
 prior allocation history, strategic quality or a complete game. Saved advice is
 still independently untrusted. Neither the tape nor its origin reaches workers.
+Version 1 tapes remain verifiable under their original accounting rules. When
+extended, a version 2 tape records the length of that original prefix so newly
+played actions use the current handoff rule without rewriting archived facts.
+If a saved active Reset lacks handoff or the tape proves a false early Reset,
+the position opens with obligation accounting unavailable, without that tape
+or cached advice in the resumed game. The original save and tape are not edited.
 
 `coverage: from-boundary` means complete only from the stated origin (`start`,
 `mode`, `import` or `restart`). Old exports omit replay; parsing returns null,

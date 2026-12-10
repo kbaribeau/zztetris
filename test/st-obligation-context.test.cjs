@@ -435,8 +435,9 @@ test('context: actual handoff is idempotent and preserves Center, safety and acc
   assert.deepEqual(x.context.inventory, before.inventory);
 });
 test('context: BeginReset, actual qualifying Ts, completion and caller restore have real lifecycle effects', () => {
-  const x = trial(1, 24),
-    before = C.snapshot(x.context, { position: x.position });
+  const x = trial(1, 24);
+  x.handoff();
+  const before = C.snapshot(x.context, { position: x.position });
   assert.equal(x.context.state.account.z.remaining, 0);
   assert.equal(x.begin(false).effects[0].status, 'reset-rejected');
   const begun = x.begin();

@@ -133,6 +133,7 @@ function lock(
     sl = clearSL(),
     coveredCells = [],
     topOut = false,
+    handoff = false,
   } = {},
 ) {
   const e = {
@@ -148,7 +149,7 @@ function lock(
     state,
     { kind: 'lock', piece: { type, id, bag }, event: e, centerEffects },
     {
-      before: { board: before },
+      before: { board: before, handoff },
       after: { board: after, topOut, center, sl, coveredCells },
     },
   );
@@ -336,7 +337,7 @@ test('opening accounts: current quality blockers can resolve, but an observed Re
   unbalanced.opening.imbalance = 1;
   assert.equal(lock(unbalanced, 'J', 1).state.z.remaining, null);
   assert.equal(lock(unbalanced, 'L', 2).state.z.remaining, 1);
-  const departed = lock(waiting, 'T', 1);
+  const departed = lock(waiting, 'T', 1, { handoff: true });
   assert.equal(departed.state.opening, null);
   assert.equal(departed.state.profile.departure, false);
   assert.equal(departed.state.reset.remaining, 1);
@@ -454,6 +455,7 @@ test('opening accounts: current cap geometry cannot replace a lost original cap 
 test('opening accounts: real Reset credits one per actual T and no bonus on completion', () => {
   const a = trial(1, 24);
   assert.equal(a.state.z.remaining, 0);
+  a.handoff();
   a.begin();
   const saved = copy(a.state);
   a.act('HOLD');
@@ -473,6 +475,7 @@ test('opening accounts: real Reset credits one per actual T and no bonus on comp
 });
 test('opening accounts: real Right Z during Reset is not an optional debit', () => {
   const a = trial(1, 24);
+  a.handoff();
   a.begin();
   a.lock(['L', 'L', 'L', 'HD']);
   for (let i = 0; i < 3; i++) a.lock(['HD']);
@@ -511,6 +514,7 @@ test('opening accounts: actual completed Reset can be spent and entered again wi
 });
 test('opening accounts: Reset overspend and non-Left Ts interrupt; later qualifying T starts a new episode', () => {
   const a = trial(1, 24);
+  a.handoff();
   a.begin();
   a.act('HOLD');
   for (let i = 0; i < 5; i++) a.lock(['HD']);
@@ -520,11 +524,13 @@ test('opening accounts: Reset overspend and non-Left Ts interrupt; later qualify
   assert.equal(a.state.z.remaining, 0);
   assert.equal(a.state.reset.remaining, 1);
   const b = trial(1, 24);
+  b.handoff();
   b.begin();
   b.lock(['HD']);
   assert.equal(b.state.reset.status, 'invalid');
   assert.equal(b.state.z.remaining, 0);
   const c = trial(1, 24);
+  c.handoff();
   c.begin();
   const f = require('./support/st-resource-trial-1.json');
   let locks = 0;

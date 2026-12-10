@@ -282,7 +282,7 @@ test('practice/page normal exports omit private supply and ordinary session impo
     const { replay, ...checkpoint } = saved;
     assert.deepEqual(checkpoint, packed.session);
     assert.deepEqual(replay, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       coverage: 'from-boundary',
       boundary: 'import',
       origin: {
@@ -290,6 +290,7 @@ test('practice/page normal exports omit private supply and ordinary session impo
         obligationContext: packed.session.coaching.obligationContext,
       },
       steps: [],
+      legacyPrefixSteps: 0,
     });
     noPrivate(saved);
     assert.equal(saved.format, Session.FORMAT);
