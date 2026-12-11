@@ -3914,6 +3914,42 @@
       if (saved && (!allocationSafe(saved) || !accessSafe(saved))) saved = null;
       if (usage)
         usage.families.retainedRepair.verified = Number(Boolean(saved));
+      // Final-admit the checked suffix while it still has proof capacity. A
+      // better scoring/handoff candidate may fail its own final admission later.
+      if (
+        saved &&
+        options.admitOpeningRepair &&
+        base.metrics.nodes <= searchLimit - reserved &&
+        now() < searchDeadline
+      ) {
+        const fallback = openingAdvice(saved, saved.proof, true, {
+          ...base.metrics,
+          openingAllocation: {
+            ...base.metrics.openingAllocation,
+            selectedRank: saved.allocationRank,
+          },
+          repairRetained: true,
+          ...(usage
+            ? {
+                usage: {
+                  ...usage,
+                  selected: {
+                    path: 'retained-repair',
+                    locks: saved.path.length,
+                    rank: saved.rank.slice(),
+                    scoreComponents: rankComponents(saved.f, saved.path),
+                  },
+                },
+              }
+            : {}),
+        });
+        const checked = options.admitOpeningRepair(
+          fallback,
+          searchLimit - reserved,
+          searchDeadline,
+        );
+        base.metrics.nodes = checked.metrics.nodes;
+      }
       for (let d = 0; d < searchDepth; d++) {
         const nodes = stagedNext;
         stagedNext = [];
@@ -4756,98 +4792,103 @@
         : freshRepair && saved
           ? { ...freshRepair, basis: clone(saved.proof) }
           : freshRepair;
-      const first = best.path[0],
-        end = facts(best.state.board, best.notches),
-        hold =
-          first.holdCount === 2
-            ? 'Hold twice. '
-            : first.holdCount
-              ? 'Hold once. '
-              : '';
-      const region = first.event.cells.every(([x]) => x < 4)
-        ? 'Left'
-        : first.event.cells.every(([x]) => x >= 4 && x < 7)
-          ? 'Center'
-          : first.event.cells.every(([x]) => x >= 7)
-            ? 'Right'
-            : 'foundation';
-      const pending = [];
-      if (end.parity)
-        pending.push(
-          `Left mino balance is ${end.parity > 0 ? '+' : ''}${end.parity}; its repair is not yet proved`,
-        );
-      if (end.centerStatus !== 'level')
-        pending.push('the Center top pattern is still under construction');
-      if (end.centerFoundationStatus === 'unfinished-lower-foundation')
-        pending.push(
-          'the lower Center still has unfilled cells outside the intended notches',
-        );
-      else if (end.centerFoundationStatus === 'unknown-phase')
-        pending.push('the lower Center foundation is not yet phase-verified');
-      const allocationReason =
-        allocationRequired && best.allocationRank?.[0] === 1
-          ? 'This checked prefix pays the still-required opening Z outside the Right; scoring may come before or after it. '
-          : '';
-      const reason =
-        hold +
-        (retained ? 'Continue the checked construction repair. ' : '') +
-        allocationReason +
-        (first.event.lines
-          ? `Take the checked ${first.event.lines === 4 ? 'Tetris' : 'T-spin double'} while building the opening.`
-          : `Place ${first.event.type} in the ${region} to build the ST opening.`) +
-        ` Checked ${best.path.length} legal placement${best.path.length === 1 ? '' : 's'} using only visible pieces. ` +
-        (pending.length
-          ? pending.join('; ').replace(/^./, (c) => c.toUpperCase()) + '. '
-          : 'This prefix has balanced Left minos and a level Center. ') +
-        (best.handoffContinuation
-          ? 'This prefix reaches a checked maintenance continuation; the handoff will be rechecked after the actual clear. '
-          : '') +
-        'This is partial construction, not a completed opening or proof of future piece availability.';
-      if (best.path.some((p) => p.foundationStage))
-        base.metrics.foundationStageSelected = true;
-      const sources = [
-        {
-          id: 'SHOCKY-OPENING',
-          label: "Shocky's ST Stacking Guide",
-          url: 'https://docs.google.com/document/d/1oqu0zqANYqorEf3tRpWuoMQ8FIJPWCi13uJSjgjrvbA/edit',
-          section: 'Chapters 1–4: regions, construction and mino parity',
-          scope:
-            'Community background for opening construction. The coach checks this finite prefix; the guide does not certify this exact move or future availability.',
-        },
-      ];
-      return {
-        ...base,
-        status: 'recommended-with-verified-prefix',
-        target: first.target,
-        hold: first.hold,
-        holdCount: first.holdCount,
-        witness: first.witness,
-        continuation: best.path,
-        reason,
-        sources,
-        assessment: P.assess(best.state.board),
-        evidence: {
-          opening: {
-            status: 'partial-construction',
-            initial: initialFacts,
-            endpoint: end,
-            unresolved: pending,
-            repair,
-            ...(!options.disableFirstTsdRetention &&
-            thirdTReady(input.frame) &&
-            thirdTPathRank(firstScoringPrefix(best.path) || []) === 1
-              ? { firstTsdPrefix: { status: 'checked-visible-first-tsd' } }
-              : {}),
-            handoffCandidate: best.handoffContinuation
-              ? {
-                  status: 'verified-public-post-clear-continuation',
-                  continuation: best.handoffContinuation,
-                }
-              : null,
+      return openingAdvice(best, repair, retained, base.metrics);
+
+      function openingAdvice(best, repair, retained, metrics) {
+        const first = best.path[0],
+          end = facts(best.state.board, best.notches),
+          hold =
+            first.holdCount === 2
+              ? 'Hold twice. '
+              : first.holdCount
+                ? 'Hold once. '
+                : '';
+        const region = first.event.cells.every(([x]) => x < 4)
+          ? 'Left'
+          : first.event.cells.every(([x]) => x >= 4 && x < 7)
+            ? 'Center'
+            : first.event.cells.every(([x]) => x >= 7)
+              ? 'Right'
+              : 'foundation';
+        const pending = [];
+        if (end.parity)
+          pending.push(
+            `Left mino balance is ${end.parity > 0 ? '+' : ''}${end.parity}; its repair is not yet proved`,
+          );
+        if (end.centerStatus !== 'level')
+          pending.push('the Center top pattern is still under construction');
+        if (end.centerFoundationStatus === 'unfinished-lower-foundation')
+          pending.push(
+            'the lower Center still has unfilled cells outside the intended notches',
+          );
+        else if (end.centerFoundationStatus === 'unknown-phase')
+          pending.push('the lower Center foundation is not yet phase-verified');
+        const allocationReason =
+          allocationRequired && best.allocationRank?.[0] === 1
+            ? 'This checked prefix pays the still-required opening Z outside the Right; scoring may come before or after it. '
+            : '';
+        const reason =
+          hold +
+          (retained ? 'Continue the checked construction repair. ' : '') +
+          allocationReason +
+          (first.event.lines
+            ? `Take the checked ${first.event.lines === 4 ? 'Tetris' : 'T-spin double'} while building the opening.`
+            : `Place ${first.event.type} in the ${region} to build the ST opening.`) +
+          ` Checked ${best.path.length} legal placement${best.path.length === 1 ? '' : 's'} using only visible pieces. ` +
+          (pending.length
+            ? pending.join('; ').replace(/^./, (c) => c.toUpperCase()) + '. '
+            : 'This prefix has balanced Left minos and a level Center. ') +
+          (best.handoffContinuation
+            ? 'This prefix reaches a checked maintenance continuation; the handoff will be rechecked after the actual clear. '
+            : '') +
+          'This is partial construction, not a completed opening or proof of future piece availability.';
+        if (best.path.some((p) => p.foundationStage))
+          metrics.foundationStageSelected = true;
+        const sources = [
+          {
+            id: 'SHOCKY-OPENING',
+            label: "Shocky's ST Stacking Guide",
+            url: 'https://docs.google.com/document/d/1oqu0zqANYqorEf3tRpWuoMQ8FIJPWCi13uJSjgjrvbA/edit',
+            section: 'Chapters 1–4: regions, construction and mino parity',
+            scope:
+              'Community background for opening construction. The coach checks this finite prefix; the guide does not certify this exact move or future availability.',
           },
-          knownPieceHorizon: state.queue.length + 1,
-        },
-      };
+        ];
+        return {
+          ...base,
+          metrics,
+          status: 'recommended-with-verified-prefix',
+          target: first.target,
+          hold: first.hold,
+          holdCount: first.holdCount,
+          witness: first.witness,
+          continuation: best.path,
+          reason,
+          sources,
+          assessment: P.assess(best.state.board),
+          evidence: {
+            opening: {
+              status: 'partial-construction',
+              initial: initialFacts,
+              endpoint: end,
+              unresolved: pending,
+              repair,
+              ...(!options.disableFirstTsdRetention &&
+              thirdTReady(input.frame) &&
+              thirdTPathRank(firstScoringPrefix(best.path) || []) === 1
+                ? { firstTsdPrefix: { status: 'checked-visible-first-tsd' } }
+                : {}),
+              handoffCandidate: best.handoffContinuation
+                ? {
+                    status: 'verified-public-post-clear-continuation',
+                    continuation: best.handoffContinuation,
+                  }
+                : null,
+            },
+            knownPieceHorizon: state.queue.length + 1,
+          },
+        };
+      }
     }
 
     // Session imports carry evidence, never a trusted source-family flag. Reuse the

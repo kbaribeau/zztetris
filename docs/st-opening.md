@@ -61,6 +61,14 @@ Fresh-worker quick smoke on two different seeded streams reached the 24-lock cap
 
 See [the opening repair changes](st-opening-repair.md) for exact goal retention, shared-budget candidate-clear probes, and the stricter lower-foundation handoff criterion. These do not certify the acceptance target of reliable opening plus two subsequent Tetrises.
 
+A retained repair that still pays its exact goal is checked against current
+movement access, the scoring notches, and Opening Z accounting before optional
+search for a stronger route. A stronger result replaces it only after passing
+final admission. If that check fails, the same request can fall back to the
+already admitted repair. This does not spend an uncredited Z, mark an Opening
+handoff, or give later requests access to the earlier admission. Both attempts
+share the existing budget.
+
 ## Bounded visible five-lock closure
 
 A narrow optional extension addresses a measured horizon failure, not a preferred first piece. After a completed three-lock reduced search layer, a retained candidate may expose an actual next Left T that cancels the observed checkerboard imbalance, followed by an executable exact Center partner. Discovery uses only the original public active/hold/preview state. It stops after the first fully replayed, access-positive witness, so it is an existence trigger rather than exhaustive closure enumeration.

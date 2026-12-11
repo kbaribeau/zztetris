@@ -9177,6 +9177,8 @@
         ordinarySignature = null,
         retainedFallback = null,
         retainedSignature = null,
+        openingRepairFallback = null,
+        openingRepairSignature = null,
         maintenanceFallback = null,
         maintenanceSignature = null;
       const signature = (r) =>
@@ -9222,6 +9224,14 @@
         if (checked?.target) {
           maintenanceFallback = clone(checked);
           maintenanceSignature = signature(maintenanceFallback);
+        }
+        return checked;
+      };
+      const admitOpeningRepair = (candidate, nodeLimit, proofDeadline) => {
+        const checked = finalCheck(candidate, nodeLimit, proofDeadline);
+        if (checked?.target && checked.metrics.nodes <= nodeLimit) {
+          openingRepairFallback = clone(checked);
+          openingRepairSignature = capSignature(openingRepairFallback);
         }
         return checked;
       };
@@ -9272,6 +9282,7 @@
         deadline,
         normalOpeningDecision,
         checkOpeningFallback,
+        admitOpeningRepair,
         admitMaintenance,
         [contourRouteAdmission]: admitContour,
         [rightCapAdmission]: admitRightCap,
@@ -9301,6 +9312,62 @@
       )
         return result;
       const checked = finalCheck(result);
+      if (
+        !checked?.target &&
+        openingRepairFallback &&
+        capSignature(openingRepairFallback) === openingRepairSignature
+      ) {
+        // A failed final admission for a different route cannot erase an Opening
+        // repair already admitted against this exact incoming request. Do not
+        // give a hypothetical post-clear handoff authority over that repair.
+        const repair = openingRepairFallback,
+          metrics = { ...checked.metrics },
+          usage = metrics.usage;
+        for (const name of [
+          'visibleClosure',
+          'allocationCompletion',
+          'tieExtension',
+        ])
+          if (metrics[name]?.selected)
+            metrics[name] = { ...metrics[name], selected: false };
+        return {
+          ...repair,
+          metrics: {
+            ...metrics,
+            certifiedHorizon: repair.continuation.length,
+            openingAllocation: {
+              ...checked.metrics?.openingAllocation,
+              selectedRank: repair.metrics.openingAllocation?.selectedRank,
+            },
+            repairRetained: true,
+            openingRepairFallback: { selected: true },
+            ...(usage
+              ? {
+                  usage: {
+                    ...usage,
+                    selected: repair.metrics.usage?.selected ?? null,
+                    families: Object.fromEntries(
+                      Object.entries(usage.families).map(([name, family]) => [
+                        name,
+                        'selected' in family
+                          ? {
+                              ...family,
+                              selected: Number(name === 'retainedRepair'),
+                            }
+                          : family,
+                      ]),
+                    ),
+                  },
+                }
+              : {}),
+          },
+          evidence: {
+            ...repair.evidence,
+            budgetExhausted: checked.status === 'budget-exhausted',
+            searchIncomplete: true,
+          },
+        };
+      }
       if (
         !checked?.target &&
         maintenanceFallback &&
