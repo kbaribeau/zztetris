@@ -292,12 +292,12 @@ function actualPostJRequest() {
   session.execute(advice);
   return session.request(25, E.CONFIG);
 }
-test('pending L expiry / production 1500ms post-J Worker returns a checked witness or explicit unfinished result', () => {
+test('pending L expiry / production 5000ms post-J Worker returns a checked witness or explicit unfinished result', () => {
   const E = require('../scripts/lib/st-simulation.cjs'),
     request = actualPostJRequest(),
     before = clone(request);
   assert.equal(request.observation.active.type, 'S');
-  assert.equal(request.options.timeMs, 1500);
+  assert.equal(request.options.timeMs, 5000);
   assert.equal(request.options.maxNodes, 45000);
   assert.equal(request.options.deadline, undefined);
   const result = workerPlanner()(request);

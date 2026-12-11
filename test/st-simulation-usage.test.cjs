@@ -12,7 +12,7 @@ test('simulation usage: opt-in boolean preserves production defaults and explici
   assert.deepEqual(CLI.configuration(), E.CONFIG);
   const config = CLI.configuration(CLI.parse(['--usage-telemetry']));
   assert.equal(config.usageTelemetry, true);
-  assert.equal(config.timeMs, 1500);
+  assert.equal(config.timeMs, 5000);
   assert.equal(config.maxNodes, 45000);
   assert.equal(E.CONFIG.usageTelemetry, undefined);
 });

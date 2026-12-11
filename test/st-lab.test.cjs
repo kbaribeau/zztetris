@@ -321,6 +321,7 @@ test('st-lab/fixtures: selector changes board, resets private future and rejects
 test('st-lab/watchdog: stalled worker is terminated, no impossible-state claim', () =>
   withPage('st-lab.html', {}, (g) => {
     const ws = workers(g);
+    g.advance(4000);
     g.advance(3000);
     assert.equal(ws[0].terminated, true);
     assert.equal(g.element('#st-status').dataset.result, 'budget-exhausted');

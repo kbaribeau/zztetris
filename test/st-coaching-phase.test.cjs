@@ -173,6 +173,7 @@ test('coaching phase: pending, unsupported, stale and error responses do not bec
     );
     phase(g, 'opening', 'Opening');
     g.window.stLab.act('L');
+    g.advance(4000);
     g.advance(3000);
     assert.equal(g.element('#st-status').dataset.result, 'budget-exhausted');
     phase(g, 'opening', 'Opening');

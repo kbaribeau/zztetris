@@ -450,7 +450,7 @@
       },
     };
   }
-  const workerWatchdogMs = 2500; // Shared bound: 1500 ms search plus worker startup/transport allowance.
+  const workerWatchdogMs = 6500; // 5000 ms search plus worker startup/transport allowance.
   let explorerWorker = null,
     explorerId = 0,
     explorerWatchdog = null;

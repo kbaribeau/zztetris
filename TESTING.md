@@ -273,13 +273,13 @@ checks unchanged core size across long movement histories and repeated clear cyc
 ### Shared timed-coach allowance
 
 `st-coach-config.js` exports the frozen `SEARCH_TIME_MS` constant (currently
-1500 ms) to CommonJS and classic browser/worker scripts. The live page, worker
+5000 ms) to CommonJS and classic browser/worker scripts. The live page, worker
 fallback, simulation configuration, timed evaluation loop and normal timed
 planner regression tests consume it. `st-coach-config.test.cjs` verifies the real
 page request and worker deadline/default plumbing, including an injected alternate
 configuration to detect copied literals; explicit zero/tiny overrides remain exact.
 
-This is not the 2500 ms worker watchdog or the 1,800-second suite watchdog. Deliberate
+This is not the 6500 ms worker watchdog or the 1,800-second suite watchdog. Deliberate
 zero/tiny-budget safety and protocol probes, historical manifest fixtures,
 incompatible-budget comparisons, fixed-node/no-wall-clock tests and internal
 sub-search ceilings remain separate. Do not replace those values as if they were

@@ -638,7 +638,7 @@ bounded first search lane, including weak intermediate shapes and finite cycles.
 Until its first certificate, the lane reserves half the remaining request
 allowance for ordinary fallback and
 never bypasses movement, resource, Center, cycle, covered-cell or access checks.
-The existing global 1500 ms / 45,000-node limits remain unchanged.
+The global 5000 ms / 45,000-node limits apply.
 
 The J-only D gate, delayed-J/I exceptions and D-specific risk comparison have
 been replaced by this general mechanism. D may resolve with L or another actual

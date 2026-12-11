@@ -78,6 +78,8 @@ test('st-diagnostics-ui/stale errors and expected timeouts do not create excepti
     old.onerror({ message: 'stale startup' });
     assert.equal(g.window.STDiagnostics.list().length, 0);
     assert.equal(entries.length, 0);
+    g.advance(4000);
+    assert.notEqual(g.element('#st-status').dataset.result, 'budget-exhausted');
     g.advance(2500);
     assert.equal(g.element('#st-status').dataset.result, 'budget-exhausted');
     assert.equal(g.window.STDiagnostics.list().length, 0);

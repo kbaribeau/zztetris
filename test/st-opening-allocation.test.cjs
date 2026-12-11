@@ -293,10 +293,11 @@ test('opening allocation: fixed-clock 45000-node TSD first carries the Z debt, t
     'The same geometry and a forged summary cannot invent current handoff authority',
   );
 });
-test('opening allocation: production 1500ms quality handoff keeps checked authority or an explicit unfinished opening', () => {
-  const request = postQualityRequest(),
-    before = JSON.stringify(request);
-  assert.equal(request.options.timeMs, 1500);
+test('opening allocation: production 5000ms quality handoff keeps checked authority or an explicit unfinished opening', () => {
+  const request = postQualityRequest();
+  request.options.timeMs = require('../st-coach-config').SEARCH_TIME_MS;
+  const before = JSON.stringify(request);
+  assert.equal(request.options.timeMs, 5000);
   assert.equal(request.options.maxNodes, 45000);
   assert.equal(request.options.deadline, undefined);
   const summary = Context.resolve(

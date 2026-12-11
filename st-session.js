@@ -223,7 +223,9 @@
         Object.keys(input).sort().join() !== Object.keys(d).sort().join() ||
         !Object.keys(d).every(
           (k) =>
-            input[k] === d[k] || (legacy && k === 'depth' && input[k] === 3),
+            input[k] === d[k] ||
+            (legacy && k === 'depth' && input[k] === 3) ||
+            (legacy && k === 'timeMs' && input[k] === 1500),
         )
       )
         throw Error(
@@ -737,7 +739,8 @@
         !input.engineVersion.trim()
       )
         throw Error('Invalid coach provenance.');
-      const legacyDepth = input.search?.depth === 3,
+      const legacyTime = input.search?.timeMs === 1500,
+        legacyDepth = input.search?.depth === 3,
         differentCoach = input.engineVersion !== ENGINE || legacyDepth;
       const state = position(input.position),
         search = settings(input.search, { legacy: true }),
@@ -751,9 +754,13 @@
               : 'Imported a session from a different coach version. Current accounting and settings are preserved; advice will be recomputed.',
           ]
         : [];
+      if (legacyTime)
+        warnings.push(
+          'The former 1500 ms search setting was upgraded to the current default; saved advice remains subject to validation.',
+        );
       if (legacyDepth)
         warnings.push(
-          'The former three-lock search setting was upgraded to the public-piece horizon; time, node and width limits are unchanged.',
+          'The former three-lock search setting was upgraded to the public-piece horizon; node and width limits are unchanged.',
         );
       let obligationContext;
       if (
@@ -813,7 +820,8 @@
           clear: c.openingClear ?? null,
           repair: c.openingRepair ?? null,
         },
-        search,
+        // Archived Opening metadata retains its original bounded proof check.
+        { ...search, timeMs: Math.min(search.timeMs, 1500) },
       );
       warnings.push(...opening.warnings);
       if (

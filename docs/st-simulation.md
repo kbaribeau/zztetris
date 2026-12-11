@@ -38,13 +38,13 @@ Empty starts use a seeded uniform seven-bag generator. Stable starts select a pr
 
 ## Budget and reproducibility limits
 
-The production lane uses the page's maintenance configuration: `depth: null` (finite public-piece horizon), width 8, 45,000 nodes and 1500 ms. These operational settings are not coach correctness or quality goals or acceptance criteria; the earlier 750 ms restoration target was superseded on 2026-11-15. See [planning safeguards and historical evidence](st-temporary-planning-budget.md). Opening/construction code retains its production internal budgets. Every run records source hashes as well as configuration. Changes during an episode invalidate its evidence.
+The production lane uses the page's maintenance configuration: `depth: null` (finite public-piece horizon), width 8, 45,000 nodes and 5000 ms. These operational settings are not coach correctness or quality goals or acceptance criteria; the earlier 750 ms restoration target was superseded on 2026-11-15. See [planning safeguards and historical evidence](st-temporary-planning-budget.md). Opening/construction code retains its production internal budgets. Every run records source hashes as well as configuration. Changes during an episode invalidate its evidence.
 
 **Fixed seeds do not make current search deterministic.** Nested repairs and certificates use wall-clock deadlines too. `--lane deterministic` is deliberately rejected. Node-only budgets or a fake outer clock would not establish control of all nested timers. Timed runs may diverge across machines, load or repetitions; compare serially under controlled conditions and retain all outcomes.
 
-The default child-process wall watchdog is `locks × (1500 + 1750) + 5000` milliseconds per episode. Override with `--episode-ms N`; reaching it is reported as a censored `wall-cap`, not a top-out or successful lock cap. A separate 2.5-second VM watchdog catches stuck individual decisions. Each child has a 512 MiB V8 heap cap; traces are limited to 512 MiB and native replay/failure recovery streams their records. JSON artifacts and the legacy eager trace reader retain a 64 MiB limit; optional analyzers may have their own smaller limits. Without `--parallel`, the runner executes episodes serially; use the recommended `--parallel 4` for diagnostic batches. Do not run production-budget comparisons concurrently with other performance experiments. The explicit diagnostic options below do not change browser defaults.
+The default child-process wall watchdog is `locks × (5000 + 1750) + 5000` milliseconds per episode. Override with `--episode-ms N`; reaching it is reported as a censored `wall-cap`, not a top-out or successful lock cap. A separate 6.5-second VM watchdog catches stuck individual decisions. Each child has a 512 MiB V8 heap cap; traces are limited to 512 MiB and native replay/failure recovery streams their records. JSON artifacts and the legacy eager trace reader retain a 64 MiB limit; optional analyzers may have their own smaller limits. Without `--parallel`, the runner executes episodes serially; use the recommended `--parallel 4` for diagnostic batches. Do not run production-budget comparisons concurrently with other performance experiments. The explicit diagnostic options below do not change browser defaults.
 
-Runtime is workload dependent: two 24-lock episodes imply at most 48 ordinary decisions, whose temporary nominal 1500-ms budgets alone total 72 seconds, plus loading, validation and other overhead. Early abstention reduces work. This is budget arithmetic, **not a measured performance guarantee**. A historical 750-ms dirty-tree calibration on 2026-10-23 (Node 24.20.0, cloud host) completed the default quick preset in 24.45 seconds: both seeds reached the 24-lock cap. This is one diagnostic sample, not a portable timing promise or strategy acceptance. The largest measured decision, including VM overhead, was about 803 ms, so the nominal 750-ms search budget is not a hard end-to-end latency limit. The research preset can take hours. Calibrate on the target machine before adopting a routine. No automated schedule or CI configuration is installed.
+Runtime is workload dependent: two 24-lock episodes imply at most 48 ordinary decisions, whose nominal 5000-ms budgets alone total 240 seconds, plus loading, validation and other overhead. Early abstention reduces work. This is budget arithmetic, **not a measured performance guarantee**. A historical 750-ms dirty-tree calibration on 2026-10-23 (Node 24.20.0, cloud host) completed the default quick preset in 24.45 seconds: both seeds reached the 24-lock cap. This is one diagnostic sample, not a portable timing promise or strategy acceptance. The largest measured decision, including VM overhead, was about 803 ms, so the nominal 750-ms search budget is not a hard end-to-end latency limit. The research preset can take hours. Calibrate on the target machine before adopting a routine. No automated schedule or CI configuration is installed.
 
 ## Parallel and no-search-timeout diagnostics
 
@@ -88,16 +88,16 @@ not within a single search or episode; `--rerun` contains one episode.
 
 `--no-search-timeout` is simulation-only. It records `config.timeMs: null` and
 `decisionWatchdogMs: null`, then installs an infinite outer deadline inside the
-fresh simulation worker realm. It removes the **decision invocation's** 2.5-second
+fresh simulation worker realm. It removes the **decision invocation's** 6.5-second
 VM cutoff so a legitimate node-bounded search is not silently stopped there.
-VM initialization/imports retain their 2.5-second safety limits. Node, depth,
+VM initialization/imports retain their 6.5-second safety limits. Node, depth,
 width, production-internal proof limits and nested wall timers are unchanged.
-The browser still uses 1500 ms, and future runs without the flag keep the normal
+The browser uses 5000 ms, and future runs without the flag keep the normal
 search and VM limits. This mode is **not deterministic** and does not mean every
 search or the whole episode is unbounded.
 
 The independent episode process watchdog remains mandatory. Without an explicit
-`--episode-ms`, it keeps the ordinary `locks × (1500 + 1750) + 5000` default even
+`--episode-ms`, it keeps the ordinary `locks × (5000 + 1750) + 5000` default even
 when the search timer is disabled. Increase it explicitly if the diagnostic work
 requires more time, up to 7,200,000 ms (two hours) per episode. A stuck decision
 is killed by this process watchdog and reported as `wall-cap`. Heap, trace and

@@ -177,6 +177,7 @@ test('st-explorer/bounded safe details and request guards', () =>
     const fresh = ws.at(-1);
     worker.respond(trace);
     assert.equal(fresh.terminated, false);
+    g.advance(4000);
     g.advance(2499);
     assert.equal(fresh.terminated, false);
     g.advance(1);

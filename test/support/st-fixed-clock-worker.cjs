@@ -9,7 +9,7 @@ const assert = require('node:assert/strict'),
 const root = path.resolve(__dirname, '../..'),
   clone = (x) => JSON.parse(JSON.stringify(x));
 // Emergency diagnostic watchdog only. Real production controls still use the
-// simulation's unchanged 2500ms VM watchdog and the actual 1500ms request.
+// simulation's 6500ms VM watchdog and the actual 5000ms default request.
 const diagnosticWatchdogMs = 60000;
 module.exports = function fixedClockWorker(request) {
   assert.ok(

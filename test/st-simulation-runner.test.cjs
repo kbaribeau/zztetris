@@ -47,8 +47,8 @@ test('simulation/diagnostic options are explicit, bounded and leave production b
     timeMs: null,
     usageTelemetry: true,
   });
-  assert.equal(SEARCH_TIME_MS, 1500);
-  assert.equal(E.CONFIG.timeMs, 1500);
+  assert.equal(SEARCH_TIME_MS, 5000);
+  assert.equal(E.CONFIG.timeMs, 5000);
   for (const mode of [
     ['--replay', 'unused'],
     ['--compare', 'one', 'two'],
@@ -100,8 +100,8 @@ test('simulation/worker disables outer and VM decision deadlines only in its exp
   };
   const normal = E.workerPlanner()(request);
   assert.equal(normal.unbounded, false);
-  assert.equal(normal.timeMs, 1500);
-  assert.deepEqual(seen.pop(), { timeout: 2500 });
+  assert.equal(normal.timeMs, 5000);
+  assert.deepEqual(seen.pop(), { timeout: 6500 });
   const diagnostic = {
     ...request,
     options: CLI.configuration({ 'no-search-timeout': true }),
@@ -114,7 +114,7 @@ test('simulation/worker disables outer and VM decision deadlines only in its exp
   assert.equal(diagnostic.options.timeMs, null);
   const after = E.workerPlanner()(request);
   assert.equal(after.unbounded, false);
-  assert.equal(after.timeMs, 1500);
+  assert.equal(after.timeMs, 5000);
 });
 
 test('simulation/pool limits live tasks and preserves input order despite out-of-order completion', async () => {
@@ -261,7 +261,7 @@ test('simulation/parallel no-timeout CLI retains inputs, ordered manifests and d
   assert.equal(result.config.timeMs, null);
   assert.equal(result.config.maxNodes, 45000);
   assert.equal(result.decisionWatchdogMs, null);
-  assert.equal(result.episodeMs, 8250);
+  assert.equal(result.episodeMs, 11750);
   assert.deepEqual(
     result.episodes.map((e) => e.seed),
     [7, 8, 9],
@@ -294,8 +294,8 @@ test('simulation/parallel no-timeout CLI retains inputs, ordered manifests and d
   ]);
   assert.equal(serial.parallel, 1);
   assert.equal(serial.lane, 'production-wall-clock');
-  assert.equal(serial.config.timeMs, 1500);
-  assert.equal(serial.decisionWatchdogMs, 2500);
+  assert.equal(serial.config.timeMs, 5000);
+  assert.equal(serial.decisionWatchdogMs, 6500);
   assert.equal('parallel' in V.manifestExecution(serial), false); // Existing protocol shape remains valid.
 });
 
@@ -339,6 +339,7 @@ test('simulation/comparison rejects different concurrency, watchdogs and timeout
     schemaVersion: 1,
     complete: true,
     config: E.CONFIG,
+    decisionWatchdogMs: 6500,
     locks: 1,
     rng: E.RNG_VERSION,
     lane: 'production-wall-clock',
@@ -346,7 +347,7 @@ test('simulation/comparison rejects different concurrency, watchdogs and timeout
     episodes: [episode],
   };
   assert.doesNotThrow(() =>
-    CLI.compare(base, { ...base, parallel: 1, decisionWatchdogMs: 2500 }),
+    CLI.compare(base, { ...base, parallel: 1, decisionWatchdogMs: 6500 }),
   );
   for (const change of [
     { parallel: 2 },

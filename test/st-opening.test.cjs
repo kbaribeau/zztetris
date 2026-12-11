@@ -166,7 +166,7 @@ test('opening: fixed-clock 20000-node actual canonical clear plus fresh supporte
   );
 });
 
-test('opening: production 1500ms actual-clear handoff keeps checked authority or an explicit unfinished opening', () => {
+test('opening: production 5000ms actual-clear handoff keeps checked authority or an explicit unfinished opening', () => {
   const E = require('../scripts/lib/st-simulation.cjs'),
     verify = require('./support/st-opening-handoff-budget.cjs'),
     f = require('./support/st-opening-handoff.json'),
@@ -190,7 +190,7 @@ test('opening: production 1500ms actual-clear handoff keeps checked authority or
       },
     },
     before = JSON.stringify(request);
-  assert.equal(request.options.timeMs, 1500);
+  assert.equal(request.options.timeMs, 5000);
   assert.equal(request.options.maxNodes, 20000);
   assert.equal(request.options.deadline, undefined);
   const result = E.workerPlanner()(request);

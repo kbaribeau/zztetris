@@ -7,7 +7,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   return Object.freeze({
-    SEARCH_TIME_MS: 1500,
-    ASSET_VERSION: 'st-assets-20261211-1',
+    SEARCH_TIME_MS: 5000,
+    ASSET_VERSION: 'st-assets-20261211-2',
   });
 });

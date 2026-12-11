@@ -399,6 +399,7 @@ test('st-sources/ui: interrupted worker failures remove retained references and 
     );
     assertSourcesCleared(g);
     showRetained();
+    g.advance(4000);
     g.advance(3000);
     assertSourcesCleared(g);
     assert.equal(

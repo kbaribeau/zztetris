@@ -371,10 +371,11 @@ test('fresh handoff / fixed-clock 45000-node fresh Worker performs the same supp
   ]);
   assert.deepEqual(q, before);
 });
-test('fresh handoff / production 1500ms Worker preserves checked authority when optional fresh selection is bounded', () => {
-  const q = request(),
-    before = clone(q);
-  assert.equal(q.options.timeMs, 1500);
+test('fresh handoff / production 5000ms Worker preserves checked authority when optional fresh selection is bounded', () => {
+  const q = request();
+  q.options.timeMs = require('../st-coach-config').SEARCH_TIME_MS;
+  const before = clone(q);
+  assert.equal(q.options.timeMs, 5000);
   assert.equal(q.options.maxNodes, 45000);
   assert.equal(q.options.deadline, undefined);
   const a = require('../scripts/lib/st-simulation.cjs').workerPlanner()(q),

@@ -95,6 +95,24 @@ test('session/current checkpoints round-trip used Z, S/L duties, pending Center 
     assert.deepEqual(facts(got), converted(t));
     assert.deepEqual(got.patternHistory, t.pattern);
     assert.deepEqual(Session.create(got.state, got), saved);
+    assert.equal(saved.search.timeMs, 5000);
+    for (const depth of [null, 3]) {
+      const historical = clone(saved);
+      historical.search = { ...historical.search, timeMs: 1500, depth };
+      const imported = Session.prepare(historical);
+      assert.deepEqual(imported.search, {
+        timeMs: 5000,
+        depth: null,
+        width: 8,
+        maxNodes: 45000,
+      });
+      assert.deepEqual(facts(imported), converted(t));
+      assert.equal(
+        Session.create(imported.state, imported).search.timeMs,
+        5000,
+      );
+    }
+
     const forged = clone(saved);
     forged.coaching.obligationContext.inventory.queue[0].id =
       forged.coaching.obligationContext.inventory.active.id;
@@ -112,6 +130,11 @@ test('session/bag frontier, versions, budgets, oversized and malformed evidence 
     (x) => x.schemaVersion++,
     (x) => (x.engineVersion = { label: 'malformed' }),
     (x) => (x.search.timeMs = 999999),
+    (x) => (x.search.timeMs = 1501),
+    (x) => (x.search.timeMs = '1500'),
+    (x) => (x.search.timeMs = null),
+    (x) => (x.search.width = 9),
+    (x) => (x.search.depth = 4),
     (x) => (x.search.maxNodes = 90000),
     (x) => x.position.queue.push('I'),
     (x) => (x.coaching.obligationContext.inventory.queue[0].id = -1),
@@ -542,6 +565,11 @@ test('session/older unknown provenance remains unknown and malformed full histor
     (x) => (x.schemaVersion = 99),
     (x) => (x.coaching.obligationContext.inventory.queue[0].id = -1),
     (x) => (x.search.timeMs = 999999),
+    (x) => (x.search.timeMs = 1501),
+    (x) => (x.search.timeMs = '1500'),
+    (x) => (x.search.timeMs = null),
+    (x) => (x.search.width = 9),
+    (x) => (x.search.depth = 4),
     (x) =>
       (x.coaching.obligationContext.state.safety.notches = {
         origin: [],

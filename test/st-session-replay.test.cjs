@@ -35,6 +35,8 @@ test('session replay: old seed10331 checkpoints remain absent; endpoint TSD reco
     for (const name of ['beforeLock65', 'endpoint']) {
       const raw = fixture[name],
         got = S.prepare(raw);
+      assert.equal(raw.search.timeMs, 1500);
+      assert.equal(got.search.timeMs, 5000);
       assert.equal(got.replay, null);
       assert.equal(S.create(got.state, got).replay, undefined);
       install(g, raw);

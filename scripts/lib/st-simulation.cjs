@@ -134,7 +134,7 @@ function makeInput(scenario, seed, locks, { withOrigins = false } = {}) {
   return input;
 }
 function workerPlanner({
-  timeoutMs = 2500,
+  timeoutMs = 6500,
   disableSearchTimeout = false,
 } = {}) {
   const sources = Object.fromEntries(

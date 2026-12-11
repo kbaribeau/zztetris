@@ -11,7 +11,7 @@ test('coach budget: browser and simulation consume the shared production search 
   withPage('st-lab.html', {}, (g) => {
     assert.equal(
       Config.SEARCH_TIME_MS,
-      1500,
+      5000,
       'current explicitly selected production allowance',
     );
     assert.equal(Object.isFrozen(Config), true);

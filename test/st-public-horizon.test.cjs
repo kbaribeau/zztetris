@@ -24,7 +24,7 @@ test('public horizon: default ordinary search passes three locks under the uncha
   const state = F.get('o-filler').observation,
     config = { ...Session.defaults(), ...untimed };
   assert.deepEqual(Session.defaults(), {
-    timeMs: 1500,
+    timeMs: 5000,
     depth: null,
     width: 8,
     maxNodes: 45000,
