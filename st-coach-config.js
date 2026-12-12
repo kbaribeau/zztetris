@@ -8,6 +8,6 @@
   'use strict';
   return Object.freeze({
     SEARCH_TIME_MS: 5000,
-    ASSET_VERSION: 'st-assets-20261211-2',
+    ASSET_VERSION: 'st-assets-20261212-1',
   });
 });

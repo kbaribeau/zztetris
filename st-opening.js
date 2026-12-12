@@ -1656,6 +1656,8 @@
       return {
         visited,
         unknown: false,
+        endpointState: current,
+        endpointNotches: phase,
         advice: {
           status: 'recommended-with-verified-prefix',
           revision: state.revision,
@@ -1711,6 +1713,52 @@
             knownPieceHorizon: state.queue.length + 1,
           },
         },
+      };
+    }
+    function flatLeftWidth(left) {
+      let width = 1,
+        run = 1;
+      for (let x = 1; x < left.length; x++) {
+        run = left[x] === left[x - 1] ? run + 1 : 1;
+        width = Math.max(width, run);
+      }
+      return width;
+    }
+    // Check the distinct conservative, surface-supported placements of the
+    // immediately playable I, not placements requiring a speculative draw.
+    // A non-level horizontal I roofs over Left; no tuck under solid columns
+    // is compatible with the no-new-seals guard used by the comparison.
+    function templateILandings(state, notches, now, deadline, maxNodes) {
+      const root = features(state.board),
+        left = root.left;
+      if (root.leftCovered || maxNodes <= 0 || now() >= deadline) return null;
+      const targets = left
+        .map((h, x) => ({
+          type: 'I',
+          cells: Array.from({ length: 4 }, (_, r) => [x, 36 - h + r]),
+        }))
+        .filter((target) => target.cells[0][1] >= 0);
+      if (left.every((h) => h === left[0]))
+        targets.push({ type: 'I', cells: left.map((h, x) => [x, 39 - h]) });
+      const found = R.targetedPlacements(state, targets, {
+        allowHold: false,
+        maxNodes,
+        now,
+        deadline,
+      });
+      const widths = found.placements
+        .filter(
+          (p) =>
+            p.event.lines === 0 &&
+            features(p.state.board).leftCovered === root.leftCovered &&
+            validStep(state.board, p, notches),
+        )
+        .map((p) => flatLeftWidth(features(p.state.board).left));
+      return {
+        nodes: found.visited,
+        complete: found.complete && now() < deadline,
+        maxWidth: Math.max(0, ...widths),
+        placements: widths.length,
       };
     }
     // Follow the original input prefix, including real HOLD/draw changes. No pose
@@ -3633,6 +3681,23 @@
           return scored;
         }
       }
+      let deferredSource = null,
+        templateI = null;
+      const finishSource = (source) => ({
+        ...base,
+        ...source.advice,
+        metrics: {
+          ...base.metrics,
+          sourceConstruction: {
+            ...base.metrics.sourceConstruction,
+            selected: true,
+          },
+          depth: 0,
+          completeDepth: 0,
+          enumeration: 'verified-source-subset-graph',
+          elapsedMs: now() - started,
+        },
+      });
       // The session flag enables guidance, not an evaluator certificate. Every
       // source claim is still regenerated from literal geometry and public inputs.
       if (
@@ -3677,17 +3742,60 @@
               nodes: source.visited,
             };
           }
-          return {
-            ...base,
-            ...source.advice,
-            metrics: {
-              ...base.metrics,
-              depth: 0,
-              completeDepth: 0,
-              enumeration: 'verified-source-subset-graph',
-              elapsedMs: now() - started,
-            },
-          };
+          const path = source.advice.continuation;
+          const isCenterSL =
+            path.length === 2 &&
+            path[0].event.type === 'S' &&
+            path[1].event.type === 'L' &&
+            path.every(
+              ({ event: e }) =>
+                !e.lines && e.cells.every(([x]) => x >= 4 && x <= 6),
+            );
+          if (
+            isCenterSL &&
+            source.advice.evidence.opening.sourcePlan.stage === 'second-bag' &&
+            base.metrics.sourceConstruction.endpointComplete &&
+            !allocationRequired &&
+            !eligibility.mandatoryZPending &&
+            !qualityPending.length &&
+            initialFacts.centerStatus === 'level' &&
+            initialFacts.centerFoundationStatus === 'aligned' &&
+            source.endpointState.active?.type === 'I' &&
+            [state.active?.type, state.hold, ...state.queue].filter(
+              (t) => t === 'I',
+            ).length === 1 &&
+            options.admitOpeningRepair
+          ) {
+            templateI = templateILandings(
+              source.endpointState,
+              source.endpointNotches,
+              now,
+              Math.min(deadline, now() + 100),
+              Math.max(
+                0,
+                Math.min(1000, limit - reserved - base.metrics.nodes),
+              ),
+            );
+            base.metrics.nodes += templateI?.nodes || 0;
+            if (templateI)
+              base.metrics.sourceVisibleI = {
+                ...templateI,
+                selectedAlternative: false,
+              };
+            if (templateI?.complete && templateI.maxWidth < 3) {
+              const fallback = options.admitOpeningRepair(
+                finishSource(source),
+                limit - reserved,
+                deadline,
+              );
+              base.metrics.nodes = fallback.metrics.nodes;
+              if (fallback?.target) {
+                deferredSource = source;
+                base.metrics.sourceConstruction.selected = false;
+              }
+            }
+          }
+          if (!deferredSource) return finishSource(source);
         }
       }
       let saved = checkedRepair(options.openingRepair, state);
@@ -4752,6 +4860,33 @@
       base.metrics.elapsedMs = now() - started;
       base.metrics.repairRetained = retained;
       base.metrics.searchLimitReached = stopped;
+      if (deferredSource) {
+        const i = best?.path[2]?.event;
+        const sourceFirst = deferredSource.advice.continuation[0].event;
+        const first = best?.path[0]?.event;
+        const placementDiffers =
+          first &&
+          (first.type !== sourceFirst.type ||
+            !sameCells(first.cells, sourceFirst.cells));
+        const compare =
+          best?.path.length === 3 &&
+          !stopped &&
+          base.metrics.completeDepth >= 3 &&
+          placementDiffers &&
+          i?.type === 'I' &&
+          i.cells.every(([x]) => x < 4) &&
+          best.path.every(({ event }) => !event.lines) &&
+          best.f.leftCovered === 0 &&
+          best.f.parity === 0 &&
+          Math.max(...best.f.center) <= Math.max(...initialFacts.center) &&
+          !best.f.buriedCenterVacancies.length &&
+          flatLeftWidth(best.f.left) >= 3 &&
+          flatLeftWidth(best.f.left) > templateI.maxWidth;
+        if (!compare) return finishSource(deferredSource);
+        base.metrics.sourceVisibleI.selectedAlternative = true;
+        if (usage?.families.sourcePattern)
+          usage.families.sourcePattern.selected = 0;
+      }
       if (!best)
         return { ...base, status: stopped ? 'budget-exhausted' : base.status };
       base.metrics.openingAllocation.selectedRank = best.allocationRank || [
