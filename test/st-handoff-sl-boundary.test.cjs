@@ -645,3 +645,294 @@ test('handoff SL: complete H01 planner admission and actual continuation use the
     'Successful planning still cannot mutate the controller current state',
   );
 });
+
+test('handoff SL: replayed equivalent setup can postpone a checked transition for a hidden L', () => {
+  // Exact public root from the archived S-first continuation; no seed, private
+  // draws or expected phase are supplied to the planner.
+  const request = {
+    observation: {
+      rules: 'st-zero-v2',
+      board: [
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '..........',
+        '.....SS...',
+        '....SS....',
+        '....LLL...',
+        'I...LSS...',
+        'I...SS....',
+        'II..JJZ...',
+        'II..JZZ...',
+        'LIOOJZ....',
+        'LIOOJJJ...',
+        'LLLLOOJ...',
+        'TTTLOO....',
+        'ITSLLLL...',
+        'ITSSLSS...',
+        'IIIIJOO.Z.',
+      ],
+      active: {
+        type: 'Z',
+        x: 3,
+        y: 17,
+        rotation: 0,
+        lastRotation: null,
+      },
+      hold: 'Z',
+      canHold: true,
+      queue: ['O', 'T', 'J', 'O', 'T', 'Z'],
+      revision: 348,
+      streamCursor: 25,
+      topOut: false,
+      bag: {
+        remaining: [23],
+        observedCount: 31,
+        provenance: 'known-phase',
+      },
+    },
+    options: {
+      depth: null,
+      width: 8,
+      maxNodes: 45000,
+      timeMs: 5000,
+      obligationContext: {
+        schemaVersion: 1,
+        status: 'available',
+        reason: null,
+        inventory: {
+          schemaVersion: 1,
+          status: 'available',
+          originKnown: true,
+          nextId: 32,
+          streamCursor: 25,
+          active: {
+            id: 25,
+            type: 'Z',
+            observedOrder: 24,
+            bag: 3,
+          },
+          hold: {
+            id: 21,
+            type: 'Z',
+            observedOrder: 20,
+            bag: 2,
+          },
+          queue: [
+            {
+              id: 26,
+              type: 'O',
+              observedOrder: 25,
+              bag: 3,
+            },
+            {
+              id: 27,
+              type: 'T',
+              observedOrder: 26,
+              bag: 3,
+            },
+            {
+              id: 28,
+              type: 'J',
+              observedOrder: 27,
+              bag: 3,
+            },
+            {
+              id: 29,
+              type: 'O',
+              observedOrder: 28,
+              bag: 4,
+            },
+            {
+              id: 30,
+              type: 'T',
+              observedOrder: 29,
+              bag: 4,
+            },
+            {
+              id: 31,
+              type: 'Z',
+              observedOrder: 30,
+              bag: 4,
+            },
+          ],
+          frontier: {
+            bag: 4,
+            seenMask: 104,
+          },
+          knowledge: {
+            remaining: [23],
+            observedCount: 31,
+            provenance: 'known-phase',
+          },
+        },
+        state: {
+          schemaVersion: 2,
+          availability: 'known',
+          center: {
+            pending: [
+              {
+                id: 'piece-24',
+                rootId: 24,
+                family: 'SL',
+                alternatives: [
+                  {
+                    piece: 'L',
+                    cells: [
+                      [4, 25],
+                      [5, 25],
+                      [6, 25],
+                      [4, 26],
+                    ],
+                  },
+                ],
+              },
+            ],
+            debt: [],
+          },
+          sl: {
+            schemaVersion: 1,
+            status: 'known',
+            foundationOpen: false,
+            firstBagReview: 'reviewed',
+            handoff: false,
+            residuals: [
+              {
+                bag: 3,
+                S: {
+                  id: 24,
+                  region: 'center',
+                  opening: true,
+                  pair: null,
+                  foundationEligible: false,
+                  firstBagEligible: false,
+                  requiresAccommodation: false,
+                  invalidated: false,
+                },
+                L: {
+                  id: 22,
+                  region: 'center',
+                  opening: true,
+                  pair: 'foreign',
+                  nonRight: true,
+                },
+                order: 'L-first',
+                sOwedSinceL: true,
+                lBeforeSPair: false,
+              },
+            ],
+            uncertainty: {
+              S: [0, 0, 0, 0],
+              L: [0],
+            },
+          },
+          account: {
+            schemaVersion: 1,
+            known: true,
+            firstTsd: true,
+            allocationVerified: true,
+            mandatoryZ: false,
+            thirdTWindow: true,
+            qualityCandidate: false,
+            opening: null,
+            profile: {
+              violation: false,
+              departure: false,
+              before: null,
+              capEstablished: true,
+            },
+            z: {
+              remaining: 1,
+              uncredited: 'none',
+            },
+            reset: {
+              status: 'inactive',
+            },
+          },
+          safety: {
+            notches: {
+              version: 2,
+              status: 'established',
+              anchorRow: 36,
+              blockedRows: [],
+              source: 'recognized-next-Z-cap',
+            },
+            coveredCells: [],
+          },
+          dPending: false,
+          leftGoals: [],
+        },
+        boundary: {
+          firstBagLocks: 7,
+          sourcePatternSeen: true,
+        },
+      },
+      patternHistory: {
+        version: 2,
+        status: 'established',
+        anchorRow: 36,
+        blockedRows: [],
+        source: 'recognized-next-Z-cap',
+      },
+      openingPhase: true,
+      openingSource: null,
+      openingClear: null,
+      openingRepair: null,
+    },
+  };
+  const { observation, options } = request;
+  const initial = Provider.prepare(observation, options);
+  assert.equal(initial.status, 'available');
+  assert.equal(Provider.facts(initial).availability, 'known');
+  const owed = Provider.facts(initial).center.pending.find(
+    (p) => p.family === 'SL',
+  );
+  assert.ok(owed);
+  assert.equal(observation.queue.includes('L'), false);
+  const before = clone(request);
+  const a = P.decide(observation, {
+    ...options,
+    now: () => 100,
+    deadline: 5100,
+  });
+  assert.ok(a.target, a.reason);
+  assert.equal(a.phase, 'opening');
+  assert.equal(a.evidence.openingHandoff, undefined);
+  assert.equal(a.metrics.handoffWork.setupComparison.status, 'matched-setup');
+  assert.ok(a.metrics.nodes <= options.maxNodes);
+  assert.deepEqual(request, before);
+  let frame = initial.frame;
+  for (const { witness, event } of a.continuation.slice(
+    0,
+    a.metrics.handoffWork.setupComparison.horizon,
+  )) {
+    frame = Provider.project(frame, { witness, event });
+    assert.ok(
+      Provider.facts(frame).center.pending.some(
+        (p) => p.rootId === owed.rootId,
+      ),
+    );
+  }
+});

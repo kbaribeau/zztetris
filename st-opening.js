@@ -32,6 +32,9 @@
   function (R, S, X, O, B, Q, Provider, M, getPlanner) {
     'use strict';
     const clone = (x) => JSON.parse(JSON.stringify(x));
+    // Keep the comparison-only Opening pass private to this module and request.
+    const compareOpeningSetup = Symbol('compare-opening-setup');
+
     function balance(board) {
       let n = 0;
       for (let y = 0; y < 40; y++)
@@ -3180,6 +3183,96 @@
       }
     }
 
+    function waitingCenterSetup(summary) {
+      if (summary.availability !== 'known' || summary.center.debt.length)
+        return [];
+      const { active, hold, queue } = summary.instances;
+      const visible = new Set(
+        [active, hold, ...queue].filter(Boolean).map((p) => p.type),
+      );
+      return summary.center.pending.filter(
+        (p) =>
+          p.rootId > 0 &&
+          p.family === 'SL' &&
+          p.alternatives.length &&
+          p.alternatives.every(({ piece }) => !visible.has(piece)),
+      );
+    }
+
+    // Compare the same number of known placements. Only use the proven
+    // same-setup case: no preference for earlier clears or a speculative
+    // endpoint heuristic. Project without revealing any additional piece.
+    function equivalentOpeningSetup(
+      input,
+      duties,
+      incumbent,
+      opening,
+      now,
+      end,
+      limit,
+    ) {
+      const a = incumbent.continuation || [],
+        b = opening?.continuation || [];
+      const horizon = Math.min(a.length, b.length);
+      let nodes = 0;
+      if (
+        horizon < 2 ||
+        !opening.evidence?.opening ||
+        JSON.stringify([a[0].event, a[0].holdCount]) !==
+          JSON.stringify([b[0].event, b[0].holdCount])
+      )
+        return { status: 'not-comparable', horizon, nodes };
+      const project = (steps) => {
+        let frame = input.frame;
+        for (const step of steps.slice(0, horizon)) {
+          const visit = 2 * (step.witness.length + 1);
+          if (
+            now() >= end ||
+            nodes + visit > limit ||
+            !S.canonicalClear(step.event)
+          )
+            return null;
+          nodes += visit;
+          frame = Provider.project(frame, {
+            witness: step.witness,
+            event: step.event,
+          });
+        }
+        const view = Provider.facts(frame);
+        if (
+          view.availability !== 'known' ||
+          view.center.debt.length ||
+          view.profileLost ||
+          !duties.every((p) =>
+            view.center.pending.some((q) => q.rootId === p.rootId),
+          ) ||
+          !handoffGeometry(frame.position)
+        )
+          return null;
+        return JSON.stringify([
+          frame.position.board,
+          view.instances,
+          view.center,
+          view.leftGoals,
+          view.dPattern,
+          view.hangingS,
+          view.hangingL,
+          view.publicBag,
+        ]);
+      };
+      try {
+        const x = project(a),
+          y = project(b);
+        return {
+          status: x !== null && x === y ? 'matched-setup' : 'keep-handoff',
+          horizon,
+          nodes,
+        };
+      } catch {
+        return { status: 'unproved', horizon, nodes };
+      }
+    }
+
     function handoff(state, proof, options, work = null, recovery = false) {
       if (work)
         Object.assign(work, {
@@ -3187,6 +3280,7 @@
           nodes: 0,
           status: 'not-eligible',
         });
+      if (options[compareOpeningSetup]) return null;
       const P = getPlanner(),
         input = Provider.prepare(state, options);
       if (input.status !== 'available') return null;
@@ -3550,6 +3644,53 @@
           base.metrics.nodes += retry.nodes;
         }
       }
+      if (accepted && options.admitOpeningRepair) {
+        const duties = waitingCenterSetup(observedSummary);
+        // The checked handoff remains the fallback. Spend only its residual
+        // request allowance, leaving room for the unchanged final admission.
+        const comparisonLimit = 600;
+        const remaining = Math.max(0, limit - base.metrics.nodes - 6000);
+        const end = Number.isFinite(deadline) ? deadline - 500 : deadline;
+        if (duties.length && remaining > comparisonLimit && now() < end) {
+          const probe = plan(state, {
+            ...options,
+            deadline: end,
+            maxNodes: remaining - comparisonLimit,
+            [compareOpeningSetup]: true,
+          });
+          const spent = Math.max(0, probe.metrics?.nodes ?? 0);
+          const comparison = equivalentOpeningSetup(
+            input,
+            duties,
+            accepted,
+            probe,
+            now,
+            end,
+            Math.min(comparisonLimit, remaining - spent),
+          );
+          base.metrics.nodes += Math.min(remaining, spent + comparison.nodes);
+          handoffWork.setupComparison = comparison;
+          if (
+            comparison.status === 'matched-setup' &&
+            now() < end &&
+            spent + comparison.nodes <= remaining
+          ) {
+            const checked = options.admitOpeningRepair(
+              {
+                ...probe,
+                metrics: {
+                  ...probe.metrics,
+                  nodes: base.metrics.nodes,
+                  handoffWork,
+                },
+              },
+              limit,
+              end,
+            );
+            if (checked?.target) return checked;
+          }
+        }
+      }
       if (accepted) {
         accepted.metrics = {
           ...accepted.metrics,
@@ -3592,7 +3733,10 @@
       // real work. A recovery spends only that same residual allowance, never a new
       // full request. The unspent legacy reservation is not counted as visited work.
       const legacyReserve =
-        options.openingClear || historicalHandoff ? Math.min(12000, limit) : 0;
+        !options[compareOpeningSetup] &&
+        (options.openingClear || historicalHandoff)
+          ? Math.min(12000, limit)
+          : 0;
       const reserved = Math.max(0, legacyReserve - base.metrics.nodes);
       base.metrics.handoffReservedNodes = reserved;
       if (base.metrics.nodes >= limit || now() >= deadline)
@@ -3810,12 +3954,13 @@
         [state.active.type, state.hold, ...state.queue.slice(0, 3)].some(
           (t) => t === 'T' || t === 'I',
         );
-      const probeReserve = mayClear
+      const mayProbe = mayClear && !options[compareOpeningSetup];
+      const probeReserve = mayProbe
         ? Math.min(6000, Math.max(0, limit - reserved))
         : 0;
       let searchLimit = limit - probeReserve;
       let searchDeadline =
-        mayClear && Number.isFinite(deadline)
+        mayProbe && Number.isFinite(deadline)
           ? deadline - Math.min(120, Math.max(0, deadline - now()) / 4)
           : deadline;
       base.metrics.handoffProbeReservedNodes = probeReserve;
