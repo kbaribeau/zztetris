@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const R = require('../../st-rules');
-const { SEARCH_TIME_MS } = require('../../st-coach-config');
+const { SEARCH_TIME_MS, SEARCH_MAX_NODES } = require('../../st-coach-config');
 const B = require('../../st-bag');
 const P = require('../../st-planner');
 const S = require('../../st-structure');
@@ -39,7 +39,7 @@ const SOURCE_FILES = require('./st-source-files.cjs');
 const CONFIG = Object.freeze({
   depth: null,
   width: 8,
-  maxNodes: 45000,
+  maxNodes: SEARCH_MAX_NODES,
   timeMs: SEARCH_TIME_MS,
 });
 const PRESETS = Object.freeze({

@@ -43,7 +43,7 @@ test('simulation/diagnostic options are explicit, bounded and leave production b
   assert.deepEqual(config, {
     depth: null,
     width: 8,
-    maxNodes: 45000,
+    maxNodes: 90000,
     timeMs: null,
     usageTelemetry: true,
   });
@@ -109,7 +109,7 @@ test('simulation/worker disables outer and VM decision deadlines only in its exp
   const noTimeout = E.workerPlanner({ disableSearchTimeout: true })(diagnostic);
   assert.equal(noTimeout.unbounded, true);
   assert.equal(noTimeout.timeMs, 'infinity');
-  assert.equal(noTimeout.maxNodes, 45000);
+  assert.equal(noTimeout.maxNodes, 90000);
   assert.deepEqual(seen.pop(), {});
   assert.equal(diagnostic.options.timeMs, null);
   const after = E.workerPlanner()(request);
@@ -259,7 +259,7 @@ test('simulation/parallel no-timeout CLI retains inputs, ordered manifests and d
   assert.equal(result.parallel, 2);
   assert.equal(result.lane, 'diagnostic-wall-clock');
   assert.equal(result.config.timeMs, null);
-  assert.equal(result.config.maxNodes, 45000);
+  assert.equal(result.config.maxNodes, 90000);
   assert.equal(result.decisionWatchdogMs, null);
   assert.equal(result.episodeMs, 11750);
   assert.deepEqual(

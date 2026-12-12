@@ -298,7 +298,7 @@ test('pending L expiry / production 5000ms post-J Worker returns a checked witne
     before = clone(request);
   assert.equal(request.observation.active.type, 'S');
   assert.equal(request.options.timeMs, 5000);
-  assert.equal(request.options.maxNodes, 45000);
+  assert.equal(request.options.maxNodes, 90000);
   assert.equal(request.options.deadline, undefined);
   const result = workerPlanner()(request);
   assert.deepEqual(
@@ -309,7 +309,7 @@ test('pending L expiry / production 5000ms post-J Worker returns a checked witne
   assert.ok(
     Number.isInteger(result.metrics.nodes) &&
       result.metrics.nodes >= 0 &&
-      result.metrics.nodes <= 45000,
+      result.metrics.nodes <= 90000,
   );
   if (result.target) {
     assert.equal(result.target.type, 'S');

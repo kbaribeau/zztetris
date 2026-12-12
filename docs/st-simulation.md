@@ -38,7 +38,7 @@ Empty starts use a seeded uniform seven-bag generator. Stable starts select a pr
 
 ## Budget and reproducibility limits
 
-The production lane uses the page's maintenance configuration: `depth: null` (finite public-piece horizon), width 8, 45,000 nodes and 5000 ms. These operational settings are not coach correctness or quality goals or acceptance criteria; the earlier 750 ms restoration target was superseded on 2026-11-15. See [planning safeguards and historical evidence](st-temporary-planning-budget.md). Opening/construction code retains its production internal budgets. Every run records source hashes as well as configuration. Changes during an episode invalidate its evidence.
+The production lane uses the page's maintenance configuration: `depth: null` (finite public-piece horizon), width 8, 90,000 nodes and 5000 ms. These operational settings are not coach correctness or quality goals or acceptance criteria; the earlier 750 ms restoration target was superseded on 2026-11-15. See [planning safeguards and historical evidence](st-temporary-planning-budget.md). Opening/construction code retains its production internal budgets. Every run records source hashes as well as configuration. Changes during an episode invalidate its evidence.
 
 **Fixed seeds do not make current search deterministic.** Nested repairs and certificates use wall-clock deadlines too. `--lane deterministic` is deliberately rejected. Node-only budgets or a fake outer clock would not establish control of all nested timers. Timed runs may diverge across machines, load or repetitions; compare serially under controlled conditions and retain all outcomes.
 

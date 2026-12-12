@@ -124,6 +124,7 @@ self.onmessage = ({ data }) => {
         : null;
     if (trace) options.searchTrace = trace;
     options.timeMs ??= STCoachConfig.SEARCH_TIME_MS;
+    options.maxNodes ??= STCoachConfig.SEARCH_MAX_NODES;
     options.deadline = Date.now() + options.timeMs;
     const result = STPlanner.decide(data.observation, {
       ...options,

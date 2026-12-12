@@ -104,7 +104,7 @@ test('session/current checkpoints round-trip used Z, S/L duties, pending Center 
         timeMs: 5000,
         depth: null,
         width: 8,
-        maxNodes: 45000,
+        maxNodes: 90000,
       });
       assert.deepEqual(facts(imported), converted(t));
       assert.equal(
@@ -112,6 +112,18 @@ test('session/current checkpoints round-trip used Z, S/L duties, pending Center 
         5000,
       );
     }
+
+    const historicalNodes = clone(saved);
+    historicalNodes.search.maxNodes = 45000;
+    const preserved = Session.prepare(historicalNodes);
+    assert.equal(preserved.search.maxNodes, 45000);
+    assert.equal(
+      Session.create(preserved.state, preserved).search.maxNodes,
+      45000,
+    );
+    const mismatchedNodes = clone(saved);
+    mismatchedNodes.search.maxNodes = 45001;
+    assert.throws(() => Session.prepare(mismatchedNodes), /search settings/);
 
     const forged = clone(saved);
     forged.coaching.obligationContext.inventory.queue[0].id =
@@ -135,7 +147,7 @@ test('session/bag frontier, versions, budgets, oversized and malformed evidence 
     (x) => (x.search.timeMs = null),
     (x) => (x.search.width = 9),
     (x) => (x.search.depth = 4),
-    (x) => (x.search.maxNodes = 90000),
+    (x) => (x.search.maxNodes = 90001),
     (x) => x.position.queue.push('I'),
     (x) => (x.coaching.obligationContext.inventory.queue[0].id = -1),
     (x) =>

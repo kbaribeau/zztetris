@@ -128,12 +128,14 @@ test('current resource UI: compact context and current notch facts preserve prio
       const prior = clone(message);
       delete prior.options.obligationContext;
       prior.options.patternHistory = clone(frozen.legacy);
-      // Depth and outer allowance intentionally changed; retain the independent
+      // Depth and request allowances intentionally changed; retain the independent
       // legacy oracle for every other field, asserting the new defaults first.
       assert.equal(message.options.depth, null);
       assert.equal(message.options.timeMs, 5000);
+      assert.equal(message.options.maxNodes, 90000);
       prior.options.depth = 3;
       prior.options.timeMs = 1500;
+      prior.options.maxNodes = 45000;
       actual.push(hash(prior));
     };
     select(g, 'empty');

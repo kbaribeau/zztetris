@@ -173,7 +173,7 @@
       timeMs: C().SEARCH_TIME_MS,
       depth: null,
       width: 8,
-      maxNodes: 45000,
+      maxNodes: C().SEARCH_MAX_NODES,
     });
     function bounded(value) {
       let nodes = 0;
@@ -224,6 +224,7 @@
         !Object.keys(d).every(
           (k) =>
             input[k] === d[k] ||
+            (k === 'maxNodes' && input[k] === 45000) ||
             (legacy && k === 'depth' && input[k] === 3) ||
             (legacy && k === 'timeMs' && input[k] === 1500),
         )
@@ -231,7 +232,8 @@
         throw Error(
           'Unsupported session search settings; current coach settings are required.',
         );
-      return d;
+      // Preserve explicit historical request budgets rather than migrating them.
+      return { ...d, maxNodes: input.maxNodes };
     }
     function candidateShape(advice) {
       if (

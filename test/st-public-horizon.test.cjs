@@ -20,14 +20,14 @@ function replay(position, advice) {
   return state;
 }
 
-test('public horizon: default ordinary search passes three locks under the unchanged node cap', () => {
+test('public horizon: default ordinary search passes three locks under the current request node cap', () => {
   const state = F.get('o-filler').observation,
     config = { ...Session.defaults(), ...untimed };
   assert.deepEqual(Session.defaults(), {
     timeMs: 5000,
     depth: null,
     width: 8,
-    maxNodes: 45000,
+    maxNodes: 90000,
   });
   assert.deepEqual(Sim.CONFIG, Session.defaults());
   const capped = P.plan(state, { ...config, depth: 3 }),
@@ -36,7 +36,7 @@ test('public horizon: default ordinary search passes three locks under the uncha
   assert.equal(capped.continuation.length, 3);
   assert.ok(actual.metrics.completedBeamDepth > 3);
   assert.ok(actual.continuation.length > 3);
-  assert.ok(actual.metrics.nodes <= 45000);
+  assert.ok(actual.metrics.nodes <= 90000);
   replay(state, actual);
   const { depth, ...omitted } = config,
     implicit = P.plan(state, omitted);
@@ -117,7 +117,7 @@ test('public horizon: real worker follows the shared default beyond three locks'
     });
   assert.ok(actual.metrics.completedBeamDepth > 3);
   assert.ok(actual.continuation.length > 3);
-  assert.ok(actual.metrics.nodes <= 45000);
+  assert.ok(actual.metrics.nodes <= 90000);
   replay(observation, actual);
 });
 
@@ -197,8 +197,9 @@ test('public horizon: Reset explores past three literal locks while retaining it
   assert.ok(C.check(f.state, actual.continuation, options).valid);
 });
 
-test('public horizon: pending-L goal retirement preserves the hint after floor-policy route selection', () => {
-  const f = require('./fixtures/pending-L-expiry.json'),
+test('public horizon: historical 45000-node pending-L goal retirement preserves the hint after floor-policy route selection', () => {
+  const config = { ...Sim.CONFIG, maxNodes: 45000 },
+    f = require('./fixtures/pending-L-expiry.json'),
     session = Sim.createSession({
       scenario: 'stable',
       initial: f.observation,
@@ -207,14 +208,14 @@ test('public horizon: pending-L goal retirement preserves the hint after floor-p
     }),
     run = Sim.workerPlanner({ disableSearchTimeout: true });
   for (let lock = 24; lock <= 26; lock++) {
-    const request = session.request(lock, Sim.CONFIG),
+    const request = session.request(lock, config),
       advice = run(request);
     assert.ok(advice.target);
     assert.ok(advice.metrics.nodes <= 45000);
     Sim.validateAdvice(request.observation, advice);
     session.execute(advice);
   }
-  const request = session.request(27, Sim.CONFIG),
+  const request = session.request(27, config),
     saved = request.commitment?.advice;
   assert.equal(saved, undefined);
   assert.ok(request.options.pendingLHint);
@@ -228,5 +229,118 @@ test('public horizon: pending-L goal retirement preserves the hint after floor-p
   );
   assert.ok(
     P.revalidate(request.observation, next, { ...request.options, ...untimed }),
+  );
+});
+
+test('public horizon: 90000-node successor goal retains exact pending-L debt after the double', () => {
+  const f = require('./fixtures/pending-L-expiry.json'),
+    session = Sim.createSession({
+      scenario: 'stable',
+      initial: f.observation,
+      obligationContext: f.options.obligationContext,
+      future: f.recordedReveals,
+    }),
+    run = Sim.workerPlanner({ disableSearchTimeout: true });
+  let lastAdvice, lastRequest, lastEvent, beforeDouble;
+  for (let lock = 24; lock <= 26; lock++) {
+    const request = session.request(lock, Sim.CONFIG),
+      advice = run(request);
+    assert.ok(advice.target);
+    assert.ok(advice.metrics.nodes <= 90000);
+    Sim.validateAdvice(request.observation, advice);
+    assert.equal(
+      request.options.obligationContext.inventory.active.id,
+      lock + 1,
+    );
+    assert.equal(request.options.obligationContext.inventory.hold.id, 24);
+    if (lock === 26)
+      beforeDouble = clone(
+        request.options.obligationContext.state.center.pending,
+      );
+    const executed = session.execute(advice);
+    assert.equal(executed.event.type, ['J', 'S', 'T'][lock - 24]);
+    assert.equal(executed.event.lines, lock === 26 ? 2 : 0);
+    lastAdvice = advice;
+    lastRequest = request;
+    lastEvent = executed.event;
+  }
+  assert.equal(lastEvent.spin, 'full');
+  const request = session.request(27, Sim.CONFIG),
+    saved = request.commitment?.advice;
+  assert.ok(saved, 'A still-unplayed public Tetris goal remains');
+  assert.deepEqual(request.commitment.observation, request.observation);
+  assert.deepEqual(
+    saved.continuation.map((p) => p.event),
+    lastAdvice.continuation.slice(1).map((p) => p.event),
+  );
+  assert.equal(saved.evidence.cycleResources.tsds, 0);
+  assert.equal(saved.evidence.cycleResources.quads, 1);
+  assert.ok(P.resourceGoal(saved.continuation));
+  assert.deepEqual(
+    saved.continuation.map((p) => p.event.type),
+    ['I', 'O', 'Z', 'J', 'I'],
+  );
+  assert.deepEqual(
+    request.options.obligationContext.inventory.queue
+      .slice(0, 4)
+      .map((p) => [p.id, p.type]),
+    [
+      [29, 'O'],
+      [30, 'Z'],
+      [31, 'J'],
+      [32, 'I'],
+    ],
+  );
+  assert.equal(request.options.obligationContext.inventory.active.id, 28);
+  const pending = request.options.obligationContext.state.center.pending;
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].rootId, 26);
+  assert.equal(pending[0].id, beforeDouble[0].id);
+  assert.deepEqual(
+    pending[0].alternatives,
+    beforeDouble[0].alternatives.map((a) => ({
+      ...a,
+      cells: a.cells.map(([x, y]) => [x, y + 2]),
+    })),
+  );
+  assert.equal(request.options.pendingLHint.rootId, 26);
+  assert.equal(request.options.pendingLHint.arrival, 'not-established');
+  const checked = P.revalidate(request.observation, saved, {
+    ...request.options,
+    ...untimed,
+  });
+  assert.ok(
+    checked,
+    'Retained suffix passes complete current identity/resource/access checks',
+  );
+  const endpoint = replay(request.observation, saved);
+  assert.equal(endpoint.lastEvent.lines, 4);
+  assert.equal(
+    checked.evidence.resourceObligations.pendingCenter[0].rootId,
+    26,
+  );
+  assert.equal(
+    checked.evidence.resourceObligations.pendingCenter[0].alternatives[0].piece,
+    'L',
+  );
+  const wrong = clone(request.options.obligationContext);
+  wrong.inventory.hold.id += 1000;
+  assert.equal(
+    P.revalidate(request.observation, saved, {
+      ...request.options,
+      ...untimed,
+      obligationContext: wrong,
+    }),
+    null,
+  );
+  assert.equal(
+    P.continueCommitment(
+      lastRequest.observation,
+      request.observation,
+      lastAdvice,
+      { ...lastEvent, type: 'L' },
+      { ...request.options, ...untimed },
+    ),
+    null,
   );
 });

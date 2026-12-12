@@ -175,10 +175,11 @@ test('st-worker/forwards previous advice and cycle commitment to the shared deci
       observation: { revision: 7 },
       previous: { target: {} },
       commitment,
-      options: { timeMs: SEARCH_TIME_MS },
+      options: { timeMs: SEARCH_TIME_MS, maxNodes: 45000 },
     },
   });
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.maxNodes, 45000);
   assert.deepEqual(calls[0].options.commitment, commitment);
   assert.deepEqual(calls[0].options.previous, { target: {} });
   assert.equal(messages[0].result.status, 'fresh-comparison');
