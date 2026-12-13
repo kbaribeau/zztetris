@@ -733,3 +733,87 @@ test('pending L / copied prior stage selection must be freshly compared rather t
   assert.ok(a.metrics.nodes > 10000);
   assert.ok(a.metrics.nodes <= 45000);
 });
+
+// Authentic ordinary decisions. Each fixture includes only the public state
+// and request options up to that point, with no prior plan or later reveals.
+const [
+  beforeWait,
+  independent,
+  paidPair,
+] = require('./fixtures/double-before-wait.json');
+
+function doubleDecision(input, maxNodes = input.options.maxNodes) {
+  const copy = structuredClone(input);
+  let ticks = 0;
+  const a = P.decide(copy.observation, {
+    ...copy.options,
+    maxNodes,
+    usageTelemetry: true,
+    now: () => Math.floor(ticks++ / 1024),
+  });
+  assert.deepEqual(copy, input);
+  assert.equal(a.recommendation.kind, 'supported');
+  assert.ok(a.metrics.nodes <= maxNodes);
+  assert.equal(a.metrics.certifiedHorizon, a.continuation.length);
+  assert.equal(a.metrics.usage.selected.locks, a.continuation.length);
+  assert.deepEqual(a.metrics.usage.selected.rank, a.evidence.structuralRank);
+  const root = CurrentProvider.prepare(input.observation, input.options);
+  let resource = CurrentProvider.startRoute(root, { horizon: 14 });
+  assert.equal(a.evidence.resourceObligations.status, 'checked');
+  assert.equal(a.evidence.resourceObligations.binding, M.rootBinding(resource));
+  const states = [];
+  for (const step of a.continuation) {
+    const before = M.position(resource);
+    const actual = R.replay(before, step.witness);
+    assert.ok(actual.valid);
+    assert.deepEqual(actual.events, [step.event]);
+    assert.ok(S.canonicalClear(step.event));
+    assert.equal(actual.state.topOut, false);
+    resource = M.step(before, step, resource);
+    states.push(resource);
+  }
+  return { answer: a, states };
+}
+
+test('A checked double can stop before L filler and an unconfirmed Center S without borrowing the longer proof', () => {
+  const simple = doubleDecision(beforeWait, 90000);
+  const expanded = doubleDecision(beforeWait);
+  const selected = expanded.answer;
+  assert.equal(simple.answer.metrics.protectedDouble, undefined);
+  const proof = selected.metrics.protectedDouble;
+  assert.ok(proof.selected);
+  assert.equal(proof.chosen, selected.continuation.length);
+  assert.equal(proof.alternative, proof.chosen + 2);
+  assert.ok(proof.total > proof.proofWork);
+  assert.ok(selected.metrics.nodes >= proof.total);
+  const exact = (a) =>
+    a.continuation.map((p) => [p.witness, p.event, p.resultContext]);
+  assert.deepEqual(exact(selected), exact(simple.answer));
+  assert.equal(selected.evidence.cycleResources.tsds, 1);
+  assert.equal(selected.evidence.pendingLStage, null);
+  assert.deepEqual(expanded.states.at(-1).pendingCenter, []);
+  assert.equal(expanded.states.at(-1).active.type, 'L');
+  assert.ok(P.revalidate(beforeWait.observation, selected, beforeWait.options));
+});
+
+test('A prior Center completion stays paid when a checked double defers a new wait at the default limit', () => {
+  const { answer, states } = doubleDecision(independent);
+  assert.ok(answer.metrics.protectedDouble.selected);
+  assert.equal(answer.evidence.cycleResources.tsds, 1);
+  assert.equal(answer.evidence.cycleResources.centerCompletions, 1);
+  assert.equal(states[1].pendingCenter[0].rootId, 61);
+  assert.deepEqual(states[2].pendingCenter, []);
+  assert.deepEqual(states.at(-1).pendingCenter, []);
+  assert.equal(answer.evidence.pendingLStage, null);
+});
+
+test('Using L for a concrete Center payment can still lead to another verified wait', () => {
+  const { answer, states } = doubleDecision(paidPair);
+  assert.equal(answer.metrics.protectedDouble, undefined);
+  assert.equal(states[0].pendingCenter[0].rootId, 75);
+  assert.equal(answer.continuation[4].event.type, 'L');
+  assert.deepEqual(states[4].pendingCenter, []);
+  assert.equal(states.at(-1).pendingCenter[0].rootId, 83);
+  assert.equal(answer.evidence.pendingLStage.rootId, 83);
+  assert.equal(answer.evidence.pendingLStage.arrival, 'not-established');
+});

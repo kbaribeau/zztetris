@@ -9223,6 +9223,7 @@
         if (checked?.target) contourAdmissions.add(checked);
         return checked;
       };
+      const doubles = new Map();
       const admitMaintenance = (candidate) => {
         const checked = finalCheck(candidate);
         if (checked?.target) {
@@ -9277,6 +9278,33 @@
             cycleBinding = capSignature(capCycle);
           }
         }
+        // Only a full admission from this call can narrow a later commitment.
+        // A search layer or an imported certificate cannot supply this proof.
+        const resources = checked?.evidence?.resourceObligations;
+        if (
+          checked?.target &&
+          !options.commitment &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          !options[supportedMaintenanceOnly] &&
+          !options[resetScoringExtension] &&
+          options.openingPhase === false &&
+          checked.evidence?.strategy === 'canonical-right-ST' &&
+          checked.evidence.cycleResources?.tsds &&
+          !checked.evidence.pendingLStage &&
+          resources?.status === 'checked' &&
+          [
+            'pendingCenter',
+            'hangingS',
+            'hangingL',
+            'unclassifiedS',
+            'unclassifiedL',
+          ].every((k) => resources[k]?.length === 0)
+        )
+          doubles.set(checked.continuation.length, {
+            advice: maintenanceFallback,
+            binding: capSignature(maintenanceFallback),
+          });
         return checked;
       };
       const admitOpeningRepair = (candidate, nodeLimit, proofDeadline) => {
@@ -9463,7 +9491,61 @@
       // requires the spare Z to be available, a cycle requires it spent.
       const repaired = keepLeftRepair(checked);
       const preferred = repaired === checked ? keepCapCycle(checked) : repaired;
-      return handoffPreference(supportPreference(scoringPreference(preferred)));
+      const chosen = preferred === checked ? beforeNewWait(checked) : preferred;
+      return handoffPreference(supportPreference(scoringPreference(chosen)));
+      function beforeNewWait(current) {
+        const path = current?.continuation,
+          stage = current?.evidence?.pendingLStage,
+          resources = current?.evidence?.resourceObligations,
+          saved = path && doubles.get(path.length - 2);
+        if (
+          !saved ||
+          !current.target ||
+          current.evidence.strategy !== 'canonical-right-ST' ||
+          stage?.arrival !== 'not-established' ||
+          !stage.publicDrawsExhausted ||
+          stage.waiting?.length !== 0 ||
+          resources?.status !== 'checked' ||
+          resources.pendingCenter?.length !== 1
+        )
+          return current;
+        const [debt] = resources.pendingCenter,
+          earlier = saved.advice,
+          filler = path.at(-2),
+          setup = path.at(-1);
+        // The scoring play and Hold choices are already certified. Spending
+        // the last L as filler then staging a new S adds no clear or repair.
+        // Let the next reveal inform those two moves. Never trim a longer
+        // certificate. Reuse the entire earlier admission with its own inputs.
+        if (
+          !debt.created ||
+          debt.family !== 'SL' ||
+          debt.rootId !== stage.rootId ||
+          resources.extraZ !== earlier.evidence.resourceObligations.extraZ ||
+          filler.event.type !== 'L' ||
+          filler.structuralEvidence?.allocation !== 'left-filler' ||
+          setup.event.type !== 'S' ||
+          setup.structuralEvidence?.allocation !==
+            'center-partner-preparation' ||
+          setup.structuralEvidence.pairFamily !== 'SL' ||
+          [filler, setup].some(
+            (p) =>
+              p.event.lines ||
+              p.structuralEvidence.leftRepair ||
+              p.structuralEvidence.coveredRepair?.required ||
+              p.structuralEvidence.hangingSAccommodation,
+          ) ||
+          !earlier.continuation.every(
+            (p, i) =>
+              holdCount(p) === holdCount(path[i]) &&
+              JSON.stringify(p.event) === JSON.stringify(path[i].event) &&
+              p.resultContext === path[i].resultContext,
+          ) ||
+          capSignature(earlier) !== saved.binding
+        )
+          return current;
+        return chooseAdmission(current, earlier, 'protectedDouble');
+      }
       function keepLeftRepair(current) {
         if (!capRepair || !current?.target) return current;
         const saved = capRepair.continuation,
@@ -9510,19 +9592,23 @@
           capSignature(capRepair) !== repairBinding
         )
           return current;
+        return chooseAdmission(current, capRepair, 'protectedRepair');
+      }
+      function chooseAdmission(current, prior, key) {
+        const horizon = prior.continuation.length;
         const metrics = {
           ...current.metrics,
           certifiedHorizon: horizon,
-          protectedRepair: {
+          [key]: {
             selected: true,
-            proofWork: capRepair.metrics.nodes,
+            proofWork: prior.metrics.nodes,
             chosen: horizon,
-            alternative: path.length,
+            alternative: current.continuation.length,
             total: current.metrics.nodes,
           },
         };
         if (metrics.usage) {
-          const u = capRepair.metrics.usage;
+          const u = prior.metrics.usage;
           metrics.usage = {
             ...metrics.usage,
             selected: u?.selected ?? null,
@@ -9537,10 +9623,10 @@
           };
         }
         return {
-          ...capRepair,
+          ...prior,
           metrics,
           evidence: {
-            ...capRepair.evidence,
+            ...prior.evidence,
             searchIncomplete: current.evidence.searchIncomplete,
             budgetExhausted: current.evidence.budgetExhausted,
           },
