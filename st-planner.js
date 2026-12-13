@@ -9182,7 +9182,9 @@
         maintenanceFallback = null,
         maintenanceSignature = null,
         capRepair = null,
-        repairBinding = null;
+        repairBinding = null,
+        capCycle = null,
+        cycleBinding = null;
       const signature = (r) =>
         JSON.stringify([observe(raw), { ...r, metrics: undefined }]);
       const capAdmissions = new WeakMap(),
@@ -9257,6 +9259,22 @@
               capRepair = maintenanceFallback;
               repairBinding = capSignature(capRepair);
             }
+          }
+          // A fresh handoff can already have a checked Z cap and full double
+          // before the ordinary beam reaches its last completed depth.
+          if (
+            options[supportedMaintenanceOnly] &&
+            !capCycle &&
+            checked.evidence?.preparationProof?.kind ===
+              'visible-cycle-T-conservation' &&
+            checked.evidence.resourceObligations?.status === 'checked' &&
+            checked.evidence.resourceObligations.extraZ === 'available' &&
+            checked.evidence.cycleResources?.tsds &&
+            checked.continuation[0]?.structuralEvidence?.allocation ===
+              'right-cap-preparation'
+          ) {
+            capCycle = maintenanceFallback;
+            cycleBinding = capSignature(capCycle);
           }
         }
         return checked;
@@ -9441,9 +9459,11 @@
           },
         };
       }
-      return handoffPreference(
-        supportPreference(scoringPreference(keepLeftRepair(checked))),
-      );
+      // Compare both rules against the original admission. A repair
+      // requires the spare Z to be available, a cycle requires it spent.
+      const repaired = keepLeftRepair(checked);
+      const preferred = repaired === checked ? keepCapCycle(checked) : repaired;
+      return handoffPreference(supportPreference(scoringPreference(preferred)));
       function keepLeftRepair(current) {
         if (!capRepair || !current?.target) return current;
         const saved = capRepair.continuation,
@@ -9521,6 +9541,60 @@
           metrics,
           evidence: {
             ...capRepair.evidence,
+            searchIncomplete: current.evidence.searchIncomplete,
+            budgetExhausted: current.evidence.budgetExhausted,
+          },
+        };
+      }
+      function keepCapCycle(current) {
+        // Both plans start with the same cap. A deeper non-scoring route
+        // can spend the spare Z in Center instead of saving it to rebuild
+        // after the double. Protect only this invocation's admitted cycle.
+        if (
+          !capCycle ||
+          !current?.target ||
+          current.evidence?.strategy !== 'canonical-right-ST' ||
+          current.evidence.resourceObligations?.status !== 'checked' ||
+          current.evidence.resourceObligations.extraZ !== 'used' ||
+          current.evidence.cycleResources?.lines !== 0 ||
+          current.continuation.length <= capCycle.continuation.length ||
+          JSON.stringify(current.witness) !==
+            JSON.stringify(capCycle.witness) ||
+          capSignature(capCycle) !== cycleBinding
+        )
+          return current;
+        // Charge every explored node. Only the selected proof and its
+        // presentation come from the earlier admission.
+        const metrics = {
+          ...current.metrics,
+          certifiedHorizon: capCycle.continuation.length,
+          protectedCycle: {
+            selected: true,
+            initialProofWork: capCycle.metrics.nodes,
+            chosen: capCycle.continuation.length,
+            alternative: current.continuation.length,
+            total: current.metrics.nodes,
+          },
+        };
+        if (metrics.usage) {
+          const { families } = metrics.usage;
+          metrics.usage = {
+            ...metrics.usage,
+            selected: capCycle.metrics.usage?.selected ?? null,
+            families: {
+              ...families,
+              visibleCyclePreparation: {
+                ...families.visibleCyclePreparation,
+                selected: 1,
+              },
+            },
+          };
+        }
+        return {
+          ...capCycle,
+          metrics,
+          evidence: {
+            ...capCycle.evidence,
             searchIncomplete: current.evidence.searchIncomplete,
             budgetExhausted: current.evidence.budgetExhausted,
           },
