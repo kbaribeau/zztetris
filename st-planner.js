@@ -9241,6 +9241,40 @@
         return checked;
       };
       const doubles = new Map();
+      let wellProof = null,
+        wellBinding = null,
+        wellColumn = null;
+      // Only a vertical I can fill the floor while all three pairs of
+      // side cells remain in place. Check the actual rows, including walls.
+      function verticalLeft(route) {
+        const first = route.continuation[0]?.event;
+        if (first?.type !== 'I' || first.lines) return null;
+        const x = first.cells[0][0];
+        return x < 4 && first.cells.every(([col]) => col === x) ? x : null;
+      }
+      function wellDepth(route, x) {
+        const h = route.assessment.heights;
+        return Math.min(x ? h[x - 1] : Infinity, h[x + 1]) - h[x];
+      }
+      function paysLeftWell(route) {
+        const x = verticalLeft(route);
+        if (x === null || wellDepth(route, x) >= 3) return null;
+        const board = observe(raw).board;
+        const y = Math.max(
+          ...route.continuation[0].event.cells.map(([, row]) => row),
+        );
+        if (
+          y < 2 ||
+          (y + 1 < board.length && board[y + 1][x] === '.') ||
+          board.slice(0, y + 1).some((r) => r[x] !== '.')
+        )
+          return null;
+        for (let j = y; j >= y - 2; j--) {
+          if ((x && board[j][x - 1] === '.') || board[j][x + 1] === '.')
+            return null;
+        }
+        return x;
+      }
       const admitMaintenance = (candidate) => {
         const checked = finalCheck(candidate);
         if (checked?.target) {
@@ -9293,6 +9327,29 @@
           ) {
             capCycle = maintenanceFallback;
             cycleBinding = capSignature(capCycle);
+          }
+          // Retain the latest fully checked double that pays a Left well
+          // without needing a second filler I or another Center partner.
+          const cycle = checked.evidence?.cycleResources;
+          if (
+            !options[supportedMaintenanceOnly] &&
+            options.openingPhase === false &&
+            !options.previous &&
+            !options.commitment &&
+            !options.constructionPrevious &&
+            checked.evidence?.strategy === 'canonical-right-ST' &&
+            checked.evidence.resourceObligations?.status === 'checked' &&
+            checked.evidence.resourceObligations.pendingCenter?.length === 0 &&
+            cycle?.tsds &&
+            cycle.quads === 0 &&
+            cycle.iFillers === 1
+          ) {
+            const paid = paysLeftWell(checked);
+            if (paid !== null) {
+              wellColumn = paid;
+              wellProof = maintenanceFallback;
+              wellBinding = capSignature(wellProof);
+            }
           }
         }
         // Only a full admission from this call can narrow a later commitment.
@@ -9509,7 +9566,10 @@
       const repaired = keepLeftRepair(checked);
       const preferred = repaired === checked ? keepCapCycle(checked) : repaired;
       const chosen = preferred === checked ? beforeNewWait(checked) : preferred;
-      return handoffPreference(supportPreference(scoringPreference(chosen)));
+      // Only compare the original admission if no earlier selector changed it.
+      const paid =
+        chosen === checked && wellProof ? keepPaidWell(checked) : chosen;
+      return handoffPreference(supportPreference(scoringPreference(paid)));
       function beforeNewWait(current) {
         const path = current?.continuation,
           stage = current?.evidence?.pendingLStage,
@@ -9698,6 +9758,53 @@
           metrics,
           evidence: {
             ...capCycle.evidence,
+            searchIncomplete: current.evidence.searchIncomplete,
+            budgetExhausted: current.evidence.budgetExhausted,
+          },
+        };
+      }
+      function keepPaidWell(current) {
+        // A longer certificate can consume both Is and leave the same
+        // slot deep. Keep the earlier admission only for equal scoring.
+        if (!current?.target) return current;
+        const other = verticalLeft(current),
+          cycle = current.evidence?.cycleResources;
+        if (
+          other === null ||
+          other === wellColumn ||
+          current.evidence?.strategy !== 'canonical-right-ST' ||
+          current.evidence.resourceObligations?.status !== 'checked' ||
+          cycle?.lines !== wellProof.evidence.cycleResources.lines ||
+          cycle.tsds !== wellProof.evidence.cycleResources.tsds ||
+          !(cycle.iFillers > 1) ||
+          current.continuation.length <= wellProof.continuation.length ||
+          wellDepth(current, wellColumn) < 3 ||
+          capSignature(wellProof) !== wellBinding
+        )
+          return current;
+        const metrics = {
+          ...current.metrics,
+          certifiedHorizon: wellProof.continuation.length,
+          protectedWell: {
+            selected: true,
+            column: wellColumn,
+            alternativeColumn: other,
+            proofWork: wellProof.metrics.nodes,
+            total: current.metrics.nodes,
+            chosen: wellProof.continuation.length,
+            alternative: current.continuation.length,
+          },
+        };
+        if (metrics.usage)
+          metrics.usage = {
+            ...metrics.usage,
+            selected: wellProof.metrics.usage?.selected ?? null,
+          };
+        return {
+          ...wellProof,
+          metrics,
+          evidence: {
+            ...wellProof.evidence,
             searchIncomplete: current.evidence.searchIncomplete,
             budgetExhausted: current.evidence.budgetExhausted,
           },
