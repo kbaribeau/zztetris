@@ -9180,7 +9180,9 @@
         openingRepairFallback = null,
         openingRepairSignature = null,
         maintenanceFallback = null,
-        maintenanceSignature = null;
+        maintenanceSignature = null,
+        capRepair = null,
+        repairBinding = null;
       const signature = (r) =>
         JSON.stringify([observe(raw), { ...r, metrics: undefined }]);
       const capAdmissions = new WeakMap(),
@@ -9224,6 +9226,38 @@
         if (checked?.target) {
           maintenanceFallback = clone(checked);
           maintenanceSignature = signature(maintenanceFallback);
+          // Only this invocation can save a checked repair after the cap.
+          // A J landing is credited by identity and cells in leftRepairStep.
+          if (options[supportedMaintenanceOnly]) {
+            const path = checked.continuation,
+              resources = checked.evidence?.resourceObligations;
+            if (
+              path[0]?.structuralEvidence?.allocation ===
+                'right-cap-preparation' &&
+              path[1]?.structuralEvidence?.leftRepair &&
+              path
+                .slice(1)
+                .every(
+                  (p) =>
+                    p.structuralEvidence?.allocation === 'left-filler' &&
+                    !p.event.lines,
+                ) &&
+              checked.assessment?.right?.entry?.status ===
+                'reachable-if-T-available' &&
+              resources?.status === 'checked' &&
+              resources.extraZ === 'available' &&
+              [
+                'pendingCenter',
+                'hangingS',
+                'hangingL',
+                'unclassifiedS',
+                'unclassifiedL',
+              ].every((k) => resources[k]?.length === 0)
+            ) {
+              capRepair = maintenanceFallback;
+              repairBinding = capSignature(capRepair);
+            }
+          }
         }
         return checked;
       };
@@ -9407,7 +9441,91 @@
           },
         };
       }
-      return handoffPreference(supportPreference(scoringPreference(checked)));
+      return handoffPreference(
+        supportPreference(scoringPreference(keepLeftRepair(checked))),
+      );
+      function keepLeftRepair(current) {
+        if (!capRepair || !current?.target) return current;
+        const saved = capRepair.continuation,
+          path = current.continuation,
+          horizon = saved.length,
+          cycle = current.evidence?.cycleResources;
+        // Compare at the same draw frontier. The longer proof sends the
+        // same J elsewhere and still owes a Center J at this boundary.
+        // It really pays that debt later. The alternative keeps the Center
+        // free and its scoring entrance accessible, without claiming a clear.
+        if (
+          current.evidence?.strategy !== 'canonical-right-ST' ||
+          current.evidence.resourceObligations?.status !== 'checked' ||
+          current.evidence.resourceObligations.extraZ !== 'available' ||
+          !cycle?.tsds ||
+          cycle.quads ||
+          cycle.leftRepairs ||
+          cycle.centerPreparations !== 1 ||
+          cycle.centerCompletions !== 1 ||
+          path.length <= horizon ||
+          JSON.stringify(current.witness) !==
+            JSON.stringify(capRepair.witness) ||
+          !saved.every(
+            (step, i) =>
+              step.event.type === path[i].event.type &&
+              holdCount(step) === holdCount(path[i]) &&
+              !path[i].event.lines,
+          ) ||
+          !path
+            .slice(0, horizon)
+            .some(
+              (p) =>
+                p.structuralEvidence?.pairFamily === 'OJ' &&
+                p.structuralEvidence.allocation ===
+                  'center-partner-preparation',
+            ) ||
+          !path
+            .slice(horizon)
+            .some(
+              (p) =>
+                p.event.type === 'J' &&
+                p.structuralEvidence?.allocation === 'center-completion',
+            ) ||
+          capSignature(capRepair) !== repairBinding
+        )
+          return current;
+        const metrics = {
+          ...current.metrics,
+          certifiedHorizon: horizon,
+          protectedRepair: {
+            selected: true,
+            proofWork: capRepair.metrics.nodes,
+            chosen: horizon,
+            alternative: path.length,
+            total: current.metrics.nodes,
+          },
+        };
+        if (metrics.usage) {
+          const u = capRepair.metrics.usage;
+          metrics.usage = {
+            ...metrics.usage,
+            selected: u?.selected ?? null,
+            families: Object.fromEntries(
+              Object.entries(metrics.usage.families).map(([k, v]) => [
+                k,
+                'selected' in v
+                  ? { ...v, selected: u?.families[k]?.selected ?? 0 }
+                  : v,
+              ]),
+            ),
+          };
+        }
+        return {
+          ...capRepair,
+          metrics,
+          evidence: {
+            ...capRepair.evidence,
+            searchIncomplete: current.evidence.searchIncomplete,
+            budgetExhausted: current.evidence.budgetExhausted,
+          },
+        };
+      }
       function handoffPreference(incumbent) {
         // Only this invocation's opening producer can authorize the transition. The
         // fallback has already passed final admission against the marked ledger.

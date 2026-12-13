@@ -1,0 +1,1967 @@
+[
+  {
+    "observation": {
+      "rules": "st-zero-v2",
+      "board": [
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "....JJJ...",
+        "....OOJ...",
+        "...IOO....",
+        ".S.ILLL...",
+        ".SSILSS...",
+        "ZZSISS....",
+        "IZZTLLL...",
+        "ITTTLSS...",
+        "IIIIJOO.Z."
+      ],
+      "active": {
+        "type": "L",
+        "x": 3,
+        "y": 17,
+        "rotation": 0,
+        "lastRotation": null
+      },
+      "hold": "Z",
+      "canHold": true,
+      "queue": ["J", "O", "I", "Z", "J", "T"],
+      "revision": 138,
+      "streamCursor": 19,
+      "topOut": false,
+      "bag": {
+        "remaining": [28],
+        "observedCount": 25,
+        "provenance": "known-phase"
+      }
+    },
+    "options": {
+      "depth": null,
+      "width": 8,
+      "maxNodes": 90000,
+      "timeMs": 5000,
+      "openingForecast": {
+        "version": 1,
+        "origin": {
+          "rules": "st-zero-v2",
+          "board": [
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "....JJJ...",
+            "....OOJ...",
+            "....OO....",
+            "....LLL...",
+            "....LSS...",
+            "ZZ..SS....",
+            "IZZTLLL...",
+            "ITTTLSS...",
+            "ITTTSS...Z",
+            "ITJJJOO.ZZ",
+            "IIIIJOO.Z."
+          ],
+          "active": {
+            "type": "I",
+            "x": 3,
+            "y": 17,
+            "rotation": 0,
+            "lastRotation": null
+          },
+          "hold": "S",
+          "canHold": true,
+          "queue": ["Z", "T", "L", "J", "O", "I"],
+          "revision": 78,
+          "streamCursor": 16,
+          "topOut": false,
+          "lastEvent": null,
+          "bag": {
+            "remaining": [126],
+            "observedCount": 22,
+            "provenance": "known-phase"
+          }
+        },
+        "path": [
+          {
+            "witness": [
+              "L",
+              "CCW",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "HD"
+            ],
+            "event": {
+              "type": "I",
+              "target": {
+                "type": "I",
+                "x": 2,
+                "y": 31,
+                "rotation": 3
+              },
+              "cells": [
+                [3, 31],
+                [3, 32],
+                [3, 33],
+                [3, 34]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "I",
+              "x": 2,
+              "y": 31,
+              "rotation": 3
+            },
+            "hold": false,
+            "holdCount": 0
+          },
+          {
+            "witness": [
+              "HOLD",
+              "L",
+              "L",
+              "CCW",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "HD"
+            ],
+            "event": {
+              "type": "S",
+              "target": {
+                "type": "S",
+                "x": 1,
+                "y": 31,
+                "rotation": 3
+              },
+              "cells": [
+                [1, 32],
+                [1, 33],
+                [2, 33],
+                [2, 34]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "S",
+              "x": 1,
+              "y": 31,
+              "rotation": 3
+            },
+            "hold": true,
+            "holdCount": 1
+          },
+          {
+            "witness": [
+              "R",
+              "R",
+              "R",
+              "CW",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "CW",
+              "HD"
+            ],
+            "event": {
+              "type": "T",
+              "target": {
+                "type": "T",
+                "x": 6,
+                "y": 35,
+                "rotation": 2
+              },
+              "cells": [
+                [6, 37],
+                [7, 37],
+                [8, 37],
+                [7, 38]
+              ],
+              "lines": 2,
+              "clearedRows": [37, 38],
+              "spin": "full",
+              "topOut": false
+            },
+            "target": {
+              "type": "T",
+              "x": 6,
+              "y": 35,
+              "rotation": 2
+            },
+            "hold": false,
+            "holdCount": 0
+          }
+        ],
+        "continuation": [
+          {
+            "witness": ["HOLD", "R", "R", "R", "R", "CW", "HD"],
+            "event": {
+              "type": "Z",
+              "target": {
+                "type": "Z",
+                "x": 7,
+                "y": 35,
+                "rotation": 1
+              },
+              "cells": [
+                [9, 36],
+                [8, 37],
+                [9, 37],
+                [8, 38]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "Z",
+              "x": 7,
+              "y": 35,
+              "rotation": 1
+            },
+            "hold": true,
+            "holdCount": 1
+          },
+          {
+            "witness": ["L", "L", "L", "CW", "L", "HD"],
+            "event": {
+              "type": "J",
+              "target": {
+                "type": "J",
+                "x": -1,
+                "y": 32,
+                "rotation": 1
+              },
+              "cells": [
+                [0, 33],
+                [1, 33],
+                [0, 34],
+                [0, 35]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "J",
+              "x": -1,
+              "y": 32,
+              "rotation": 1
+            },
+            "hold": false,
+            "holdCount": 0
+          }
+        ],
+        "actions": [
+          {
+            "action": "L",
+            "revealed": []
+          },
+          {
+            "action": "CCW",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "HD",
+            "revealed": ["Z"]
+          },
+          {
+            "action": "HOLD",
+            "revealed": []
+          },
+          {
+            "action": "L",
+            "revealed": []
+          },
+          {
+            "action": "L",
+            "revealed": []
+          },
+          {
+            "action": "CCW",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "HD",
+            "revealed": ["J"]
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "CW",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "CW",
+            "revealed": []
+          },
+          {
+            "action": "HD",
+            "revealed": ["T"]
+          }
+        ],
+        "observation": {
+          "rules": "st-zero-v2",
+          "board": [
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "....JJJ...",
+            "....OOJ...",
+            "...IOO....",
+            ".S.ILLL...",
+            ".SSILSS...",
+            "ZZSISS....",
+            "IZZTLLL...",
+            "ITTTLSS...",
+            "IIIIJOO.Z."
+          ],
+          "active": {
+            "type": "L",
+            "x": 3,
+            "y": 17,
+            "rotation": 0,
+            "lastRotation": null
+          },
+          "hold": "Z",
+          "canHold": true,
+          "queue": ["J", "O", "I", "Z", "J", "T"],
+          "revision": 138,
+          "streamCursor": 19,
+          "topOut": false,
+          "lastEvent": null,
+          "bag": {
+            "remaining": [28],
+            "observedCount": 25,
+            "provenance": "known-phase"
+          }
+        },
+        "complete": true
+      },
+      "obligationContext": {
+        "schemaVersion": 1,
+        "status": "available",
+        "reason": null,
+        "inventory": {
+          "schemaVersion": 1,
+          "status": "available",
+          "originKnown": true,
+          "nextId": 26,
+          "streamCursor": 19,
+          "active": {
+            "id": 19,
+            "type": "L",
+            "observedOrder": 18,
+            "bag": 2
+          },
+          "hold": {
+            "id": 17,
+            "type": "Z",
+            "observedOrder": 16,
+            "bag": 2
+          },
+          "queue": [
+            {
+              "id": 20,
+              "type": "J",
+              "observedOrder": 19,
+              "bag": 2
+            },
+            {
+              "id": 21,
+              "type": "O",
+              "observedOrder": 20,
+              "bag": 2
+            },
+            {
+              "id": 22,
+              "type": "I",
+              "observedOrder": 21,
+              "bag": 3
+            },
+            {
+              "id": 23,
+              "type": "Z",
+              "observedOrder": 22,
+              "bag": 3
+            },
+            {
+              "id": 24,
+              "type": "J",
+              "observedOrder": 23,
+              "bag": 3
+            },
+            {
+              "id": 25,
+              "type": "T",
+              "observedOrder": 24,
+              "bag": 3
+            }
+          ],
+          "frontier": {
+            "bag": 3,
+            "seenMask": 99
+          },
+          "knowledge": {
+            "remaining": [28],
+            "observedCount": 25,
+            "provenance": "known-phase"
+          }
+        },
+        "state": {
+          "schemaVersion": 2,
+          "availability": "known",
+          "center": {
+            "pending": [],
+            "debt": []
+          },
+          "sl": {
+            "schemaVersion": 1,
+            "status": "known",
+            "foundationOpen": false,
+            "firstBagReview": "reviewed",
+            "handoff": false,
+            "residuals": [
+              {
+                "bag": 2,
+                "S": {
+                  "id": 15,
+                  "region": "left",
+                  "opening": true,
+                  "pair": null,
+                  "foundationEligible": false,
+                  "firstBagEligible": false,
+                  "requiresAccommodation": false,
+                  "invalidated": false
+                },
+                "L": null,
+                "order": null,
+                "sOwedSinceL": false,
+                "lBeforeSPair": false
+              }
+            ],
+            "uncertainty": {
+              "S": [0, 0, 0, 0],
+              "L": [0]
+            }
+          },
+          "account": {
+            "schemaVersion": 1,
+            "known": true,
+            "firstTsd": true,
+            "allocationVerified": true,
+            "mandatoryZ": false,
+            "thirdTWindow": true,
+            "qualityCandidate": false,
+            "opening": null,
+            "profile": {
+              "violation": false,
+              "departure": false,
+              "before": null,
+              "capEstablished": true
+            },
+            "z": {
+              "remaining": 1,
+              "uncredited": "none"
+            },
+            "reset": {
+              "status": "inactive"
+            }
+          },
+          "safety": {
+            "notches": {
+              "version": 2,
+              "status": "established",
+              "anchorRow": 36,
+              "blockedRows": [],
+              "source": "recognized-next-Z-cap"
+            },
+            "coveredCells": []
+          },
+          "dPending": false,
+          "leftGoals": []
+        },
+        "boundary": {
+          "firstBagLocks": 7,
+          "sourcePatternSeen": true
+        }
+      },
+      "patternHistory": {
+        "version": 2,
+        "status": "established",
+        "anchorRow": 36,
+        "blockedRows": [],
+        "source": "recognized-next-Z-cap"
+      },
+      "openingPhase": true,
+      "openingSource": null,
+      "openingClear": {
+        "before": {
+          "rules": "st-zero-v2",
+          "board": [
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "....JJJ...",
+            "....OOJ...",
+            "...IOO....",
+            ".S.ILLL...",
+            ".SSILSS...",
+            "ZZSISS....",
+            "IZZTLLL...",
+            "ITTTLSS...",
+            "ITTTSS...Z",
+            "ITJJJOO.ZZ",
+            "IIIIJOO.Z."
+          ],
+          "active": {
+            "type": "T",
+            "x": 6,
+            "y": 35,
+            "rotation": 2,
+            "lastRotation": {
+              "from": 1,
+              "to": 2,
+              "kickIndex": 0
+            }
+          },
+          "hold": "Z",
+          "canHold": true,
+          "queue": ["L", "J", "O", "I", "Z", "J"],
+          "revision": 137,
+          "streamCursor": 18,
+          "topOut": false,
+          "bag": {
+            "remaining": [60],
+            "observedCount": 24,
+            "provenance": "known-phase"
+          }
+        },
+        "event": {
+          "type": "T",
+          "target": {
+            "type": "T",
+            "x": 6,
+            "y": 35,
+            "rotation": 2
+          },
+          "cells": [
+            [6, 37],
+            [7, 37],
+            [8, 37],
+            [7, 38]
+          ],
+          "lines": 2,
+          "clearedRows": [37, 38],
+          "spin": "full",
+          "topOut": false
+        }
+      },
+      "openingRepair": null
+    }
+  },
+  {
+    "observation": {
+      "rules": "st-zero-v2",
+      "board": [
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        ".SS.......",
+        "SSOO......",
+        "ZZOO......",
+        "LZZL......",
+        "LLLL......",
+        "LLSSJJJ...",
+        "JSSIOOJ...",
+        "JJJIOO....",
+        "IOOILLL...",
+        "IOOILSS..."
+      ],
+      "active": {
+        "type": "T",
+        "x": 3,
+        "y": 17,
+        "rotation": 0,
+        "lastRotation": null
+      },
+      "hold": "Z",
+      "canHold": true,
+      "queue": ["J", "O", "L", "S", "O", "T"],
+      "revision": 289,
+      "streamCursor": 45,
+      "topOut": false,
+      "bag": {
+        "remaining": [87],
+        "observedCount": 51,
+        "provenance": "known-phase"
+      }
+    },
+    "options": {
+      "depth": null,
+      "width": 8,
+      "maxNodes": 90000,
+      "timeMs": 5000,
+      "obligationContext": {
+        "schemaVersion": 1,
+        "status": "available",
+        "reason": null,
+        "inventory": {
+          "schemaVersion": 1,
+          "status": "available",
+          "originKnown": true,
+          "nextId": 52,
+          "streamCursor": 45,
+          "active": {
+            "id": 45,
+            "type": "T",
+            "observedOrder": 44,
+            "bag": 6
+          },
+          "hold": {
+            "id": 43,
+            "type": "Z",
+            "observedOrder": 42,
+            "bag": 6
+          },
+          "queue": [
+            {
+              "id": 46,
+              "type": "J",
+              "observedOrder": 45,
+              "bag": 6
+            },
+            {
+              "id": 47,
+              "type": "O",
+              "observedOrder": 46,
+              "bag": 6
+            },
+            {
+              "id": 48,
+              "type": "L",
+              "observedOrder": 47,
+              "bag": 6
+            },
+            {
+              "id": 49,
+              "type": "S",
+              "observedOrder": 48,
+              "bag": 6
+            },
+            {
+              "id": 50,
+              "type": "O",
+              "observedOrder": 49,
+              "bag": 7
+            },
+            {
+              "id": 51,
+              "type": "T",
+              "observedOrder": 50,
+              "bag": 7
+            }
+          ],
+          "frontier": {
+            "bag": 7,
+            "seenMask": 40
+          },
+          "knowledge": {
+            "remaining": [87],
+            "observedCount": 51,
+            "provenance": "known-phase"
+          }
+        },
+        "state": {
+          "schemaVersion": 2,
+          "availability": "known",
+          "center": {
+            "pending": [],
+            "debt": []
+          },
+          "sl": {
+            "schemaVersion": 1,
+            "status": "known",
+            "foundationOpen": false,
+            "firstBagReview": "reviewed",
+            "handoff": true,
+            "residuals": [],
+            "uncertainty": {
+              "S": [0, 0, 0, 0],
+              "L": [0]
+            }
+          },
+          "account": {
+            "schemaVersion": 1,
+            "known": true,
+            "firstTsd": true,
+            "allocationVerified": true,
+            "mandatoryZ": false,
+            "thirdTWindow": false,
+            "qualityCandidate": false,
+            "opening": null,
+            "profile": {
+              "violation": false,
+              "departure": false,
+              "before": null,
+              "capEstablished": true
+            },
+            "z": {
+              "remaining": 0,
+              "uncredited": "none"
+            },
+            "reset": {
+              "status": "inactive"
+            }
+          },
+          "safety": {
+            "notches": {
+              "version": 2,
+              "status": "established",
+              "anchorRow": 37,
+              "blockedRows": [],
+              "source": "witnessed-floor-Z-cap"
+            },
+            "coveredCells": []
+          },
+          "dPending": true,
+          "leftGoals": []
+        },
+        "boundary": {
+          "firstBagLocks": 7,
+          "sourcePatternSeen": true
+        }
+      },
+      "patternHistory": {
+        "version": 2,
+        "status": "established",
+        "anchorRow": 37,
+        "blockedRows": [],
+        "source": "witnessed-floor-Z-cap"
+      },
+      "openingPhase": false,
+      "openingSource": null,
+      "openingClear": null,
+      "openingRepair": null
+    }
+  },
+  {
+    "observation": {
+      "rules": "st-zero-v2",
+      "board": [
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "....LLL...",
+        "....LSS...",
+        "....SS....",
+        "....LOO...",
+        "...ILOO...",
+        "...ILL....",
+        "..JIJJJ...",
+        "..JIOOJ...",
+        "SJJTOO....",
+        "SSTTJJZ...",
+        "ISSTJZZ...",
+        "ITLLLOO.Z."
+      ],
+      "active": {
+        "type": "I",
+        "x": 3,
+        "y": 17,
+        "rotation": 0,
+        "lastRotation": null
+      },
+      "hold": "Z",
+      "canHold": true,
+      "queue": ["O", "I", "J", "Z", "S", "T"],
+      "revision": 259,
+      "streamCursor": 21,
+      "topOut": false,
+      "bag": {
+        "remaining": [4],
+        "observedCount": 27,
+        "provenance": "known-phase"
+      }
+    },
+    "options": {
+      "depth": null,
+      "width": 8,
+      "maxNodes": 90000,
+      "timeMs": 5000,
+      "openingForecast": {
+        "version": 1,
+        "origin": {
+          "rules": "st-zero-v2",
+          "board": [
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "....LOO...",
+            "...ILOO...",
+            "...ILL....",
+            "..JIJJJ...",
+            "..JIOOJ...",
+            "SJJTOO....",
+            "SSTTJJZ...",
+            "ISSTJZZ...",
+            "ITSSJZ...Z",
+            "ITTSLOO.ZZ",
+            "ITLLLOO.Z."
+          ],
+          "active": {
+            "type": "S",
+            "x": 3,
+            "y": 17,
+            "rotation": 0,
+            "lastRotation": null
+          },
+          "hold": "Z",
+          "canHold": true,
+          "queue": ["L", "T", "I", "O", "I", "J"],
+          "revision": 214,
+          "streamCursor": 18,
+          "topOut": false,
+          "lastEvent": null,
+          "bag": {
+            "remaining": [116],
+            "observedCount": 24,
+            "provenance": "known-phase"
+          }
+        },
+        "path": [
+          {
+            "witness": [
+              "R",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "HD"
+            ],
+            "event": {
+              "type": "S",
+              "target": {
+                "type": "S",
+                "x": 4,
+                "y": 26,
+                "rotation": 0
+              },
+              "cells": [
+                [5, 27],
+                [6, 27],
+                [4, 28],
+                [5, 28]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "S",
+              "x": 4,
+              "y": 26,
+              "rotation": 0
+            },
+            "hold": false,
+            "holdCount": 0
+          },
+          {
+            "witness": [
+              "R",
+              "R180",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "HD"
+            ],
+            "event": {
+              "type": "L",
+              "target": {
+                "type": "L",
+                "x": 4,
+                "y": 24,
+                "rotation": 2
+              },
+              "cells": [
+                [4, 26],
+                [5, 26],
+                [6, 26],
+                [4, 27]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "L",
+              "x": 4,
+              "y": 24,
+              "rotation": 2
+            },
+            "hold": false,
+            "holdCount": 0
+          },
+          {
+            "witness": [
+              "R",
+              "R",
+              "R",
+              "CW",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "SD",
+              "CW",
+              "HD"
+            ],
+            "event": {
+              "type": "T",
+              "target": {
+                "type": "T",
+                "x": 6,
+                "y": 35,
+                "rotation": 2
+              },
+              "cells": [
+                [6, 37],
+                [7, 37],
+                [8, 37],
+                [7, 38]
+              ],
+              "lines": 2,
+              "clearedRows": [37, 38],
+              "spin": "full",
+              "topOut": false
+            },
+            "target": {
+              "type": "T",
+              "x": 6,
+              "y": 35,
+              "rotation": 2
+            },
+            "hold": false,
+            "holdCount": 0
+          }
+        ],
+        "continuation": [
+          {
+            "witness": ["HOLD", "R", "R", "R", "R", "CW", "HD"],
+            "event": {
+              "type": "Z",
+              "target": {
+                "type": "Z",
+                "x": 7,
+                "y": 35,
+                "rotation": 1
+              },
+              "cells": [
+                [9, 36],
+                [8, 37],
+                [9, 37],
+                [8, 38]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "Z",
+              "x": 7,
+              "y": 35,
+              "rotation": 1
+            },
+            "hold": true,
+            "holdCount": 1
+          },
+          {
+            "witness": ["L", "L", "L", "L", "HD"],
+            "event": {
+              "type": "O",
+              "target": {
+                "type": "O",
+                "x": -1,
+                "y": 33,
+                "rotation": 0
+              },
+              "cells": [
+                [0, 34],
+                [1, 34],
+                [0, 35],
+                [1, 35]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "O",
+              "x": -1,
+              "y": 33,
+              "rotation": 0
+            },
+            "hold": false,
+            "holdCount": 0
+          },
+          {
+            "witness": ["L", "CCW", "HD"],
+            "event": {
+              "type": "I",
+              "target": {
+                "type": "I",
+                "x": 2,
+                "y": 28,
+                "rotation": 3
+              },
+              "cells": [
+                [3, 28],
+                [3, 29],
+                [3, 30],
+                [3, 31]
+              ],
+              "lines": 0,
+              "clearedRows": [],
+              "spin": "none",
+              "topOut": false
+            },
+            "target": {
+              "type": "I",
+              "x": 2,
+              "y": 28,
+              "rotation": 3
+            },
+            "hold": false,
+            "holdCount": 0
+          }
+        ],
+        "actions": [
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "HD",
+            "revealed": ["Z"]
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "R180",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "HD",
+            "revealed": ["S"]
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "R",
+            "revealed": []
+          },
+          {
+            "action": "CW",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "SD",
+            "revealed": []
+          },
+          {
+            "action": "CW",
+            "revealed": []
+          },
+          {
+            "action": "HD",
+            "revealed": ["T"]
+          }
+        ],
+        "observation": {
+          "rules": "st-zero-v2",
+          "board": [
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "....LLL...",
+            "....LSS...",
+            "....SS....",
+            "....LOO...",
+            "...ILOO...",
+            "...ILL....",
+            "..JIJJJ...",
+            "..JIOOJ...",
+            "SJJTOO....",
+            "SSTTJJZ...",
+            "ISSTJZZ...",
+            "ITLLLOO.Z."
+          ],
+          "active": {
+            "type": "I",
+            "x": 3,
+            "y": 17,
+            "rotation": 0,
+            "lastRotation": null
+          },
+          "hold": "Z",
+          "canHold": true,
+          "queue": ["O", "I", "J", "Z", "S", "T"],
+          "revision": 259,
+          "streamCursor": 21,
+          "topOut": false,
+          "lastEvent": null,
+          "bag": {
+            "remaining": [4],
+            "observedCount": 27,
+            "provenance": "known-phase"
+          }
+        },
+        "complete": true
+      },
+      "obligationContext": {
+        "schemaVersion": 1,
+        "status": "available",
+        "reason": null,
+        "inventory": {
+          "schemaVersion": 1,
+          "status": "available",
+          "originKnown": true,
+          "nextId": 28,
+          "streamCursor": 21,
+          "active": {
+            "id": 21,
+            "type": "I",
+            "observedOrder": 20,
+            "bag": 2
+          },
+          "hold": {
+            "id": 16,
+            "type": "Z",
+            "observedOrder": 15,
+            "bag": 2
+          },
+          "queue": [
+            {
+              "id": 22,
+              "type": "O",
+              "observedOrder": 21,
+              "bag": 3
+            },
+            {
+              "id": 23,
+              "type": "I",
+              "observedOrder": 22,
+              "bag": 3
+            },
+            {
+              "id": 24,
+              "type": "J",
+              "observedOrder": 23,
+              "bag": 3
+            },
+            {
+              "id": 25,
+              "type": "Z",
+              "observedOrder": 24,
+              "bag": 3
+            },
+            {
+              "id": 26,
+              "type": "S",
+              "observedOrder": 25,
+              "bag": 3
+            },
+            {
+              "id": 27,
+              "type": "T",
+              "observedOrder": 26,
+              "bag": 3
+            }
+          ],
+          "frontier": {
+            "bag": 3,
+            "seenMask": 123
+          },
+          "knowledge": {
+            "remaining": [4],
+            "observedCount": 27,
+            "provenance": "known-phase"
+          }
+        },
+        "state": {
+          "schemaVersion": 2,
+          "availability": "known",
+          "center": {
+            "pending": [],
+            "debt": []
+          },
+          "sl": {
+            "schemaVersion": 1,
+            "status": "known",
+            "foundationOpen": false,
+            "firstBagReview": "reviewed",
+            "handoff": false,
+            "residuals": [],
+            "uncertainty": {
+              "S": [0, 0, 0, 0],
+              "L": [0]
+            }
+          },
+          "account": {
+            "schemaVersion": 1,
+            "known": true,
+            "firstTsd": true,
+            "allocationVerified": true,
+            "mandatoryZ": false,
+            "thirdTWindow": true,
+            "qualityCandidate": false,
+            "opening": null,
+            "profile": {
+              "violation": false,
+              "departure": false,
+              "before": null,
+              "capEstablished": true
+            },
+            "z": {
+              "remaining": 1,
+              "uncredited": "none"
+            },
+            "reset": {
+              "status": "inactive"
+            }
+          },
+          "safety": {
+            "notches": {
+              "version": 2,
+              "status": "established",
+              "anchorRow": 36,
+              "blockedRows": [],
+              "source": "recognized-next-Z-cap"
+            },
+            "coveredCells": []
+          },
+          "dPending": false,
+          "leftGoals": []
+        },
+        "boundary": {
+          "firstBagLocks": 7,
+          "sourcePatternSeen": true
+        }
+      },
+      "patternHistory": {
+        "version": 2,
+        "status": "established",
+        "anchorRow": 36,
+        "blockedRows": [],
+        "source": "recognized-next-Z-cap"
+      },
+      "openingPhase": true,
+      "openingSource": null,
+      "openingClear": {
+        "before": {
+          "rules": "st-zero-v2",
+          "board": [
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "....LLL...",
+            "....LSS...",
+            "....SS....",
+            "....LOO...",
+            "...ILOO...",
+            "...ILL....",
+            "..JIJJJ...",
+            "..JIOOJ...",
+            "SJJTOO....",
+            "SSTTJJZ...",
+            "ISSTJZZ...",
+            "ITSSJZ...Z",
+            "ITTSLOO.ZZ",
+            "ITLLLOO.Z."
+          ],
+          "active": {
+            "type": "T",
+            "x": 6,
+            "y": 35,
+            "rotation": 2,
+            "lastRotation": {
+              "from": 1,
+              "to": 2,
+              "kickIndex": 0
+            }
+          },
+          "hold": "Z",
+          "canHold": true,
+          "queue": ["I", "O", "I", "J", "Z", "S"],
+          "revision": 258,
+          "streamCursor": 20,
+          "topOut": false,
+          "bag": {
+            "remaining": [36],
+            "observedCount": 26,
+            "provenance": "known-phase"
+          }
+        },
+        "event": {
+          "type": "T",
+          "target": {
+            "type": "T",
+            "x": 6,
+            "y": 35,
+            "rotation": 2
+          },
+          "cells": [
+            [6, 37],
+            [7, 37],
+            [8, 37],
+            [7, 38]
+          ],
+          "lines": 2,
+          "clearedRows": [37, 38],
+          "spin": "full",
+          "topOut": false
+        }
+      },
+      "openingRepair": null
+    }
+  }
+]
