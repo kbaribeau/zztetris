@@ -550,3 +550,106 @@ for (const [name, fixture, expected] of [
       }
     },
   );
+
+const paymentCases = require('./fixtures/current-center-j.json').cases;
+function paymentDecision({ observation, options }, overrides = {}) {
+  return P.decide(observation, {
+    ...clone(options),
+    openingPhase: false,
+    depth: null,
+    width: 8,
+    maxNodes: 90000,
+    now: () => 0,
+    deadline: 5000,
+    ...overrides,
+  });
+}
+test('risk / exact current J pays the O after search exhaustion and leaves S due', () => {
+  for (const item of paymentCases.slice(0, 2)) {
+    const { observation: s, options } = item,
+      before = Provider.prepare(s, options).facts,
+      [due] = before.center.pending,
+      advice = paymentDecision(item),
+      proof = placement(s, advice.witness);
+    assert.equal(due.family, 'OJ');
+    assert.equal(proof.event.type, 'J');
+    assert.equal(proof.event.lines, 0);
+    assert.deepEqual(proof.event.cells, due.alternatives[0].cells);
+    assert.equal(advice.hold, false);
+    assert.deepEqual(advice.evidence.actualPartnerPayments, [due.rootId]);
+    const facts = advice.evidence.resourceObligations;
+    assert.equal(facts.status, 'unverified');
+    assert.deepEqual(facts.pendingCenter, []);
+    assert.deepEqual(
+      facts.hangingS.map((v) => v.id),
+      before.hangingS.evidence.map((v) => v.sId),
+    );
+    assert.equal(advice.recommendation.kind, 'risky');
+    assert.equal(advice.recommendation.search.status, 'budget-exhausted');
+    assert.equal(advice.recommendation.riskBasis, 'uncertified-follow-up-only');
+    assert.equal(advice.metrics.nodes, 90000);
+    assert.equal(advice.metrics.certifiedHorizon, 0);
+    assert.equal(advice.metrics.legalHorizon, 1);
+    assert.equal(advice.continuation.length, 1);
+    assert.deepEqual(advice.metrics.centerJPayment, {
+      rootId: due.rootId,
+      nodes: advice.witness.length,
+      accepted: true,
+    });
+    assert.equal(advice.metrics.riskFallback.source, 'prechecked-center-J');
+    assert.equal(advice.metrics.riskFallback.nodes, 0);
+    assert.equal(advice.metrics.riskFallback.considered, 1);
+    assert.equal(P.revalidate(s, clone(advice), options), null);
+    assert.equal(P.advance(s, clone(advice), advice.witness[0], options), null);
+    assert.equal(
+      P.continueCommitment(s, proof.state, clone(advice), proof.event, options),
+      null,
+    );
+  }
+});
+test('risk / exact J does not replace an immediate full double', () => {
+  const item = paymentCases[2],
+    advice = paymentDecision(item);
+  assert.equal(
+    Provider.prepare(item.observation, item.options).facts.center.pending[0]
+      .family,
+    'OJ',
+  );
+  assert.equal(advice.metrics.centerJPayment, undefined);
+  assert.equal(advice.recommendation.kind, 'immediate');
+  const played = placement(item.observation, advice.witness);
+  assert.equal(played.event.type, 'T');
+  assert.equal(played.event.spin, 'full');
+  assert.equal(played.event.lines, 2);
+});
+test('risk / imported claims, missing history and unfinished enumeration cannot grant the backup', () => {
+  const item = paymentCases[0];
+  for (const overrides of [
+    { obligationContext: undefined },
+    { maxNodes: 0 },
+    { maxNodes: 1 },
+    { deadline: 0 },
+  ]) {
+    const advice = paymentDecision(item, {
+      checkedJ: { hit: { paid: [29] } },
+      centerJPayment: { rootId: 29, accepted: true, nodes: 0 },
+      ...overrides,
+    });
+    assert.equal(advice.metrics?.centerJPayment, undefined);
+    assert.notEqual(
+      advice.metrics?.riskFallback?.source,
+      'prechecked-center-J',
+    );
+    if (overrides.deadline === 0 || overrides.maxNodes !== undefined)
+      assert.ok(!advice.target);
+  }
+});
+test('risk / enough work still runs the full ordinary placement scan', () => {
+  const advice = paymentDecision(paymentCases[0], { maxNodes: 180000 });
+  assert.equal(advice.recommendation.kind, 'risky');
+  assert.equal(advice.metrics.riskFallback.source, 'existing-root-enumeration');
+  assert.ok(advice.metrics.riskFallback.considered > 1);
+  assert.ok(advice.metrics.riskFallback.nodes > 0);
+  assert.ok(advice.metrics.nodes <= 180000);
+  assert.deepEqual(advice.evidence.actualPartnerPayments, [29]);
+});

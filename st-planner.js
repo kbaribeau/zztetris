@@ -5161,6 +5161,23 @@
       if (options[riskRootCollector]?.key === stateKey(s)) {
         options[riskRootCollector].placements = root.placements;
         options[riskRootCollector].complete = root.complete;
+        if (
+          options[riskRootCollector].checkCenterJ &&
+          root.complete &&
+          s.active?.type === 'J' &&
+          resourceKnown(raw, options) &&
+          summary.reset?.status === 'inactive' &&
+          !summary.coveredRepair?.cells?.length &&
+          !summary.center?.debt?.length &&
+          rootResource.pendingCenter.length === 1
+        )
+          checkCenterJPayment(
+            raw,
+            options,
+            base,
+            rootResource,
+            observedPattern,
+          );
       }
       const commitment = committedNode(
         s,
@@ -11945,6 +11962,56 @@
         },
       };
     }
+    // A real, current O/J payment can survive the failure of a longer
+    // continuation. Check that one movement under the ordinary risk policy
+    // while there is still room. It buys no credit for the outstanding S.
+    function checkCenterJPayment(raw, options, base, resource, notches) {
+      const collector = options[riskRootCollector],
+        [due] = resource.pendingCenter;
+      if (
+        due.family !== 'OJ' ||
+        due.lost ||
+        !Number.isInteger(due.rootId) ||
+        due.rootId <= 0
+      )
+        return;
+      const target = S.geometry(raw.board, { notches }).center.completions.find(
+        (c) =>
+          c.piece === 'J' &&
+          S.supportedCenterCompletion(c) &&
+          due.alternatives.some(
+            (a) =>
+              a.piece === 'J' &&
+              centerCellsKey(a.cells) === centerCellsKey(c.cells),
+          ),
+      );
+      if (!target) return;
+      const match = collector.placements.find(
+        (p) =>
+          p.event.type === 'J' &&
+          !p.event.lines &&
+          !p.witness.includes('HOLD') &&
+          centerCellsKey(p.event.cells) === centerCellsKey(target.cells),
+      );
+      if (!match) return;
+      const probe = { placements: [match], complete: false, checkOnly: true },
+        checked = riskyFallback(raw, base, options, probe),
+        work = checked.metrics.riskFallback,
+        hit = probe.checked;
+      base.metrics.nodes += work.nodes;
+      const accepted = Boolean(
+        hit?.paid.includes(due.rootId) &&
+        hit.hazards.length === 1 &&
+        hit.hazards[0].code === 'continuation-unverified',
+      );
+      base.metrics.centerJPayment = {
+        rootId: due.rootId,
+        nodes: work.nodes,
+        accepted,
+      };
+      if (accepted)
+        collector.checkedJ = { hit, binding: M.rootBinding(resource) };
+    }
     function riskyFallback(
       raw,
       supported,
@@ -11983,11 +12050,24 @@
           },
         };
       };
+      // Only this synchronous request may reuse the prechecked payment.
+      // Its replay cost is already in the supported search total. Give
+      // normal support, immediate advice and any funded risk scan priority.
+      const backup =
+        collector.checkedJ &&
+        !comparison &&
+        !supported.target &&
+        supported.status === 'budget-exhausted' &&
+        spent === limit &&
+        supported.metrics?.centerJPayment?.accepted &&
+        collector.checkedJ.binding === resourceBinding(raw, options)
+          ? collector.checkedJ.hit
+          : null;
       if (
         (supported.target && !comparison) ||
         !collector.placements?.length ||
         now() >= deadline ||
-        spent >= limit
+        (spent >= limit && !backup)
       )
         return finish(supported);
       let state;
@@ -12023,12 +12103,17 @@
           supported.metrics?.queries?.unfinished ||
           !collector.complete,
         );
-      const candidates = [];
+      const candidates = backup ? [backup] : [];
+      if (backup) {
+        telemetry.source = 'prechecked-center-J';
+        telemetry.considered = 1;
+        telemetry.truncated = collector.placements.length > 1;
+      }
       telemetry.attempted = true;
       const reject = (reason) => {
         telemetry.rejections[reason] = (telemetry.rejections[reason] || 0) + 1;
       };
-      for (const p of collector.placements.slice(0, 64)) {
+      for (const p of backup ? [] : collector.placements.slice(0, 64)) {
         const cost = p.witness.length;
         if (now() >= deadline || spent + telemetry.nodes + cost > limit) {
           telemetry.truncated = true;
@@ -12235,6 +12320,10 @@
         return 0;
       });
       const chosen = candidates[0];
+      if (collector.checkOnly) {
+        collector.checked = chosen;
+        return finish(supported);
+      }
       if (!chosen && supported.target) return finish(supported);
       if (!chosen)
         return finish({
@@ -13137,6 +13226,12 @@
             ...options,
             maxNodes: Math.max(0, total - local.nodes),
           };
+          collector.checkCenterJ =
+            options.openingPhase === false &&
+            !local.candidate &&
+            !options.previous &&
+            !options.commitment &&
+            !options.handoffRecovery;
           const initial = decideRequest(raw, remaining);
           if (initial.evidence?.strategy === 'reset-coach')
             return {
