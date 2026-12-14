@@ -10,92 +10,281 @@
       rel="stylesheet"
       href="styles/navigation.css?v=st-assets-20261212-3"
     />
-    <script src="st-diagnostics.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-diagnostics-ui.js?v=st-assets-20261212-3"></script>
-    <script defer src="training-settings.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-binding.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-rules.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-bag.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-fixtures.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-structure.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-paired-repair.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-access.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-pattern-history.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-left-foundation.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-opening-patterns.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-coach-config.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-reset-policy.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-public-inventory.js?v=st-assets-20261212-3"></script>
-    <script
-      defer
-      src="st-handoff-continuity.js?v=st-assets-20261212-3"
-    ></script>
-    <script
-      defer
-      src="st-center-obligations.js?v=st-assets-20261212-3"
-    ></script>
-    <script
-      defer
-      src="st-obligation-admission.js?v=st-assets-20261212-3"
-    ></script>
-    <script defer src="st-resource-search.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-sl-obligations.js?v=st-assets-20261212-3"></script>
-    <script
-      defer
-      src="st-opening-obligations.js?v=st-assets-20261212-3"
-    ></script>
-    <script defer src="st-left-obligations.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-obligation-state.js?v=st-assets-20261212-3"></script>
-    <script
-      defer
-      src="st-obligation-context.js?v=st-assets-20261212-3"
-    ></script>
-    <script
-      defer
-      src="st-obligation-inverse.js?v=st-assets-20261212-3"
-    ></script>
-    <script
-      defer
-      src="st-obligation-projection.js?v=st-assets-20261212-3"
-    ></script>
-    <script
-      defer
-      src="st-obligation-assessment.js?v=st-assets-20261212-3"
-    ></script>
-    <script defer src="st-obligation-route.js?v=st-assets-20261212-3"></script>
-    <script
-      defer
-      src="st-obligation-resources.js?v=st-assets-20261212-3"
-    ></script>
-    <script
-      defer
-      src="st-opening-eligibility.js?v=st-assets-20261212-3"
-    ></script>
-    <script defer src="st-plan-continuity.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-resource-provider.js?v=st-assets-20261212-3"></script>
-    <script
-      defer
-      src="st-obligation-tracking.js?v=st-assets-20261212-3"
-    ></script>
-    <script defer src="st-left-context.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-midgame-coaches.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-reset-coach.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-left-contours.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-left-dependencies.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-left-routes.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-planner.js?v=st-assets-20261212-3"></script>
-    <script
-      defer
-      src="st-opening-continuations.js?v=st-assets-20261212-3"
-    ></script>
-    <script defer src="st-opening-sources.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-source-scoring.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-opening.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-session.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-practice.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-left-plan.js?v=st-assets-20261212-3"></script>
-    <script defer src="st-lab.js?v=st-assets-20261212-3"></script>
-    <script defer src="navigation.js?v=st-assets-20261212-3"></script>
+    <template id="st-lab-assets">
+      <script
+        src="st-diagnostics.js?v=st-assets-20261212-3"
+        data-ready="STDiagnostics"
+      ></script>
+      <script src="st-diagnostics-ui.js?v=st-assets-20261212-3"></script>
+      <script
+        src="training-settings.js?v=st-assets-20261212-3"
+        data-ready="TrainingSettings"
+      ></script>
+      <script
+        src="st-binding.js?v=st-assets-20261212-3"
+        data-ready="STBinding"
+      ></script>
+      <script
+        src="st-rules.js?v=st-assets-20261212-3"
+        data-ready="STRules"
+      ></script>
+      <script
+        src="st-bag.js?v=st-assets-20261212-3"
+        data-ready="STBag"
+      ></script>
+      <script
+        src="st-fixtures.js?v=st-assets-20261212-3"
+        data-ready="STFixtures"
+      ></script>
+      <script
+        src="st-structure.js?v=st-assets-20261212-3"
+        data-ready="STStructure"
+      ></script>
+      <script
+        src="st-paired-repair.js?v=st-assets-20261212-3"
+        data-ready="STPairedRepair"
+      ></script>
+      <script
+        src="st-access.js?v=st-assets-20261212-3"
+        data-ready="STAccess"
+      ></script>
+      <script
+        src="st-pattern-history.js?v=st-assets-20261212-3"
+        data-ready="STPatternHistory"
+      ></script>
+      <script
+        src="st-left-foundation.js?v=st-assets-20261212-3"
+        data-ready="STLeftFoundation"
+      ></script>
+      <script
+        src="st-opening-patterns.js?v=st-assets-20261212-3"
+        data-ready="STSourcePatterns"
+      ></script>
+      <script
+        src="st-coach-config.js?v=st-assets-20261212-3"
+        data-ready="STCoachConfig"
+      ></script>
+      <script
+        src="st-reset-policy.js?v=st-assets-20261212-3"
+        data-ready="STResetPolicy"
+      ></script>
+      <script
+        src="st-public-inventory.js?v=st-assets-20261212-3"
+        data-ready="STPublicInventory"
+      ></script>
+      <script
+        src="st-handoff-continuity.js?v=st-assets-20261212-3"
+        data-ready="STHandoffContinuity"
+      ></script>
+      <script
+        src="st-center-obligations.js?v=st-assets-20261212-3"
+        data-ready="STCenterObligations"
+      ></script>
+      <script
+        src="st-obligation-admission.js?v=st-assets-20261212-3"
+        data-ready="STObligationAdmission"
+      ></script>
+      <script
+        src="st-resource-search.js?v=st-assets-20261212-3"
+        data-ready="STResourceSearch"
+      ></script>
+      <script
+        src="st-sl-obligations.js?v=st-assets-20261212-3"
+        data-ready="STSLObligations"
+      ></script>
+      <script
+        src="st-opening-obligations.js?v=st-assets-20261212-3"
+        data-ready="STOpeningObligations"
+      ></script>
+      <script
+        src="st-left-obligations.js?v=st-assets-20261212-3"
+        data-ready="STLeftObligations"
+      ></script>
+      <script
+        src="st-obligation-state.js?v=st-assets-20261212-3"
+        data-ready="STObligationState"
+      ></script>
+      <script
+        src="st-obligation-context.js?v=st-assets-20261212-3"
+        data-ready="STObligationContext"
+      ></script>
+      <script
+        src="st-obligation-inverse.js?v=st-assets-20261212-3"
+        data-ready="STObligationInverse"
+      ></script>
+      <script
+        src="st-obligation-projection.js?v=st-assets-20261212-3"
+        data-ready="STObligationProjection"
+      ></script>
+      <script
+        src="st-obligation-assessment.js?v=st-assets-20261212-3"
+        data-ready="STObligationAssessment"
+      ></script>
+      <script
+        src="st-obligation-route.js?v=st-assets-20261212-3"
+        data-ready="STObligationRoute"
+      ></script>
+      <script
+        src="st-obligation-resources.js?v=st-assets-20261212-3"
+        data-ready="STObligationResources"
+      ></script>
+      <script
+        src="st-opening-eligibility.js?v=st-assets-20261212-3"
+        data-ready="STOpeningEligibility"
+      ></script>
+      <script
+        src="st-plan-continuity.js?v=st-assets-20261212-3"
+        data-ready="STPlanContinuity"
+      ></script>
+      <script
+        src="st-resource-provider.js?v=st-assets-20261212-3"
+        data-ready="STResourceProvider"
+      ></script>
+      <script
+        src="st-obligation-tracking.js?v=st-assets-20261212-3"
+        data-ready="STObligationTracking"
+      ></script>
+      <script
+        src="st-left-context.js?v=st-assets-20261212-3"
+        data-ready="STLeftContext"
+      ></script>
+      <script
+        src="st-midgame-coaches.js?v=st-assets-20261212-3"
+        data-ready="STMidgameCoaches"
+      ></script>
+      <script
+        src="st-reset-coach.js?v=st-assets-20261212-3"
+        data-ready="STResetCoach"
+      ></script>
+      <script
+        src="st-left-contours.js?v=st-assets-20261212-3"
+        data-ready="STLeftContours"
+      ></script>
+      <script
+        src="st-left-dependencies.js?v=st-assets-20261212-3"
+        data-ready="STLeftDependencies"
+      ></script>
+      <script
+        src="st-left-routes.js?v=st-assets-20261212-3"
+        data-ready="STLeftRoutes"
+      ></script>
+      <script
+        src="st-planner.js?v=st-assets-20261212-3"
+        data-ready="STPlanner"
+      ></script>
+      <script
+        src="st-opening-continuations.js?v=st-assets-20261212-3"
+        data-ready="STSourceContinuations"
+      ></script>
+      <script
+        src="st-opening-sources.js?v=st-assets-20261212-3"
+        data-ready="STOpeningSources"
+      ></script>
+      <script
+        src="st-source-scoring.js?v=st-assets-20261212-3"
+        data-ready="STSourceScoring"
+      ></script>
+      <script
+        src="st-opening.js?v=st-assets-20261212-3"
+        data-ready="STOpening"
+      ></script>
+      <script
+        src="st-session.js?v=st-assets-20261212-3"
+        data-ready="STSession"
+      ></script>
+      <script
+        src="st-practice.js?v=st-assets-20261212-3"
+        data-ready="STPractice"
+      ></script>
+      <script
+        src="st-left-plan.js?v=st-assets-20261212-3"
+        data-ready="STLeftPlan"
+      ></script>
+      <script
+        src="st-lab.js?v=st-assets-20261212-3"
+        data-ready="stLab"
+      ></script>
+      <script src="navigation.js?v=st-assets-20261212-3"></script>
+    </template>
+    <script>
+      (() => {
+        'use strict';
+        const assets = [
+          ...document
+            .getElementById('st-lab-assets')
+            .content.querySelectorAll('script[src]'),
+        ];
+        // Keep classic script order, but let the browser fetch those bytes in parallel.
+        for (const asset of assets) {
+          const hint = document.createElement('link');
+          hint.rel = 'preload';
+          hint.as = 'script';
+          hint.href = asset.getAttribute('src');
+          document.head.append(hint);
+        }
+        let recovered = false;
+        const ready = (name) =>
+          name === 'STBinding'
+            ? typeof STBinding !== 'undefined'
+            : !name || typeof window[name] !== 'undefined';
+        function load(url, name) {
+          return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            let executionError;
+            // A successfully downloaded script that throws is not a delivery retry.
+            const error = (event) => {
+              if (event.filename === script.src)
+                executionError = event.error || new Error(event.message);
+            };
+            function finish(callback, value) {
+              window.removeEventListener('error', error);
+              script.onload = script.onerror = null;
+              callback(value);
+            }
+            window.addEventListener('error', error);
+            script.onload = () =>
+              executionError
+                ? finish(reject, executionError)
+                : finish(resolve, ready(name));
+            script.onerror = () => finish(resolve, false);
+            script.src = url.href;
+            document.head.append(script);
+          });
+        }
+        async function start() {
+          try {
+            for (const asset of assets) {
+              const url = new URL(asset.getAttribute('src'), location.href);
+              const name = asset.dataset.ready;
+              if (name === 'stLab' && recovered)
+                window.stLabRecoveredAssetDelivery = true;
+              if (await load(url, name)) continue;
+              url.searchParams.set('st-retry', '1');
+              if (!(await load(url, name)))
+                throw new Error(
+                  'Could not load ' + url.pathname.split('/').pop(),
+                );
+              recovered = true;
+            }
+          } catch (error) {
+            const status = document.getElementById('st-status');
+            status.textContent =
+              'ST Lab couldn’t load. Reload the page to try again.';
+            status.dataset.result = 'startup-unavailable';
+            document.getElementById('st-startup-retry').hidden = false;
+            if (window.STDiagnostics)
+              window.STDiagnostics.report(error, {
+                operation: 'startup-assets',
+              });
+            else console.error('[ZZTetris startup]', error);
+          } finally {
+            document.documentElement.dataset.stStartup = 'finished';
+            window.dispatchEvent(new Event('st-lab-startup'));
+          }
+        }
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+      })();
+    </script>
   </head>
   <body data-st-lab>
     <nav class="app-nav" aria-label="Main navigation"></nav>
@@ -315,6 +504,14 @@
           Advice ON · KeyA
         </button>
         <p id="st-status" role="status" aria-live="polite">Starting coach…</p>
+        <button
+          type="button"
+          id="st-startup-retry"
+          hidden
+          onclick="location.reload()"
+        >
+          Reload ST Lab
+        </button>
         <div id="st-sources" class="lab-note" hidden>
           <p>Community guidance:</p>
           <ul id="st-source-list"></ul>

@@ -81,12 +81,15 @@ test('shared Left surface / classic page and Worker dependency orders execute cu
       const document = require('jsdom').JSDOM.fragment(
         fs.readFileSync(path.join(root, 'st-lab.html'), 'utf8'),
       );
-      const names = [...document.querySelectorAll('script[defer][src]')].map(
-        (script) =>
-          new URL(
-            script.getAttribute('src'),
-            'https://zztetris.test/',
-          ).pathname.slice(1),
+      const names = [
+        ...document
+          .querySelector('#st-lab-assets')
+          .content.querySelectorAll('script[src]'),
+      ].map((script) =>
+        new URL(
+          script.getAttribute('src'),
+          'https://zztetris.test/',
+        ).pathname.slice(1),
       );
       for (const name of names.slice(
         names.indexOf('st-rules.js'),

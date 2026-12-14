@@ -3,7 +3,9 @@
 'use strict';
 (() => {
   const workerURL =
-    'st-worker.js?v=' + encodeURIComponent(STCoachConfig.ASSET_VERSION);
+    'st-worker.js?v=' +
+    encodeURIComponent(STCoachConfig.ASSET_VERSION) +
+    (window.stLabRecoveredAssetDelivery ? '&st-retry=1' : '');
   const $ = (id) => document.getElementById(id);
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const diagnostic = (error, context) =>

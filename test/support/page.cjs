@@ -96,7 +96,13 @@ const audioFiles = [
 // Only host effects are substituted. In particular render/checkShift/game stay real.
 async function boot(
   page,
-  { storage = {}, seed = SEED, autoLoadImages = true } = {},
+  {
+    storage = {},
+    seed = SEED,
+    autoLoadImages = true,
+    startupAssetFaults = {},
+    expectStartupFailure = false,
+  } = {},
 ) {
   assert.ok(
     page === 'controls.html' || ALL_PAGES.some((p) => p.page === page),
@@ -170,10 +176,12 @@ async function boot(
               });
             const resourceURL = new URL(request.url);
             // Permit only the shipped release token on already allowlisted local assets.
+            const releaseQuery =
+              '?v=' + require('../../st-coach-config').ASSET_VERSION;
+            const retry = resourceURL.search === releaseQuery + '&st-retry=1';
             if (
               resourceURL.origin === new URL(ORIGIN).origin &&
-              resourceURL.search ===
-                '?v=' + require('../../st-coach-config').ASSET_VERSION
+              (resourceURL.search === releaseQuery || retry)
             )
               resourceURL.search = '';
             const file = resources.get(resourceURL.href);
@@ -181,7 +189,9 @@ async function boot(
               errors.push(new Error(`Denied resource: ${request.url}`));
               return new Response('Denied', { status: 403 }); // never fall through to network
             }
-            return new Response(fs.readFileSync(file), {
+            const fault = startupAssetFaults[resourceURL.pathname.slice(1)];
+            const empty = fault === 'always' || (fault === 'once' && !retry);
+            return new Response(empty ? '' : fs.readFileSync(file), {
               headers: {
                 'content-type': file.endsWith('.css')
                   ? 'text/css'
@@ -383,11 +393,15 @@ async function boot(
         () => reject(new Error(`Page load timeout: ${page}`)),
         3000,
       );
-      window.addEventListener('load', resolve, { once: true });
+      if (page !== 'st-lab.html')
+        window.addEventListener('load', resolve, { once: true });
+      else if (window.document.documentElement.dataset.stStartup === 'finished')
+        resolve();
+      else window.addEventListener('st-lab-startup', resolve, { once: true });
     });
     clearTimeout(loadTimer);
-    healthy();
-    if (autoLoadImages) {
+    if (!expectStartupFailure) healthy();
+    if (autoLoadImages && !expectStartupFailure) {
       for (const image of images) {
         image.complete = true;
         image.onload?.();
