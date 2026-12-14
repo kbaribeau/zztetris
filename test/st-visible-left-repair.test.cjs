@@ -327,8 +327,7 @@ test('visible Left repair / page lifecycle carries the J-only suffix and clears 
     };
     const saved = savedSession(),
       a = saved.coaching.previous;
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     g.advance(40);
     workers.at(-1).respond(a);
     for (const step of a.continuation.slice(0, 3))

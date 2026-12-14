@@ -60,8 +60,7 @@ function setup(g) {
     patternHistory: f.options.patternHistory,
     openingPhase: true,
   });
-  g.element('#st-snapshot').value = JSON.stringify(envelope);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(envelope));
   g.advance(40);
   assert.match(g.element('#st-import-status').textContent, /Session imported/);
   // The archived routing fixture receives freshly derived boundary evidence,
@@ -153,8 +152,7 @@ test('handoff UI transport (covered-geometry isolated): export/import, reset and
     saved.coaching.previous.evidence.openingHandoff.recovery =
       'shared-after-legacy-budget-miss';
     saved.coaching.handoffRecovery = { invented: true };
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     g.advance(40);
     assert.equal(all.at(-1).message.options.handoffRecovery, undefined);
     assert.equal(
@@ -189,8 +187,7 @@ test('handoff UI transport: stale same-revision worker after import cannot resur
     // Reuse the exact saved revision and identities, as a genuine session import
     // can. Worker object identity, not numeric freshness alone, must isolate it.
     saved.coaching.handoffRecovery = clone(request.options.handoffRecovery);
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     g.advance(40);
     assert.equal(
       all.at(-1).message.observation.revision,

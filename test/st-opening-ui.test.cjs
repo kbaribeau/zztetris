@@ -48,16 +48,16 @@ test('opening UI: actual worker requests recompute after manual play, reset and 
       openingPhase: true,
       openingClear: { event: { lines: 2 } },
     };
-    g.element('#st-snapshot').value = JSON.stringify(imported);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(imported));
     r = request();
     assert.equal(r.options.openingPhase, false);
     assert.equal(r.options.openingClear, null);
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...initial,
-      openingPhase: false,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...initial,
+        openingPhase: false,
+      }),
+    );
     r = request();
     assert.equal(r.options.openingPhase, true);
     assert.equal(r.options.openingClear, null);

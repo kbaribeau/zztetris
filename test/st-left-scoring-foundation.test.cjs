@@ -412,8 +412,7 @@ test('native finite-session import, HOLD, Undo and re-export preserve the authen
         });
       }
     };
-    g.element('#st-snapshot').value = raw;
-    g.click('#st-import');
+    g.dropStJSON(raw);
     assert.match(
       g.element('#st-import-status').textContent,
       /^Session imported\./,

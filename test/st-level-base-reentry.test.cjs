@@ -482,8 +482,7 @@ test('st-lab level-two re-entry survives fresh worker movement, lock and Undo re
         });
       }
     };
-    g.element('#st-snapshot').value = JSON.stringify(f.observation);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(f.observation));
     const respond = () => {
       g.advance(40);
       const worker = all.at(-1),

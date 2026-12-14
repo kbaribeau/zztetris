@@ -255,11 +255,12 @@ test('real page refuses a non-scoring foundation recommendation and keeps Undo/r
     req = request();
     assert.equal(req.commitment, null);
     assert.deepEqual(req.observation.board, initial.board);
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...req.observation,
-      construction: research.evidence.construction,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...req.observation,
+        construction: research.evidence.construction,
+      }),
+    );
     req = request();
     assert.equal(req.commitment, null);
     const importedOptions = {

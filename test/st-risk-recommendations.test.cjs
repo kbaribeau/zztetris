@@ -191,8 +191,7 @@ test('risk / actual page warning remains explicit then clears on movement and im
         obligationContext: Current.start(s),
         openingPhase: false,
       });
-    g.element('#st-snapshot').value = JSON.stringify(session);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(session));
     g.advance(40);
     const worker = workers.at(-1),
       a = risky();
@@ -251,8 +250,7 @@ test('risk / actual page warning remains explicit then clears on movement and im
     g.advance(40);
     assert.deepEqual(workers.at(-1).message.observation.board, s.board);
     assert.doesNotMatch(g.element('#st-status').textContent, /^Risky:/);
-    g.element('#st-snapshot').value = JSON.stringify(session);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(session));
     g.advance(40);
     assert.doesNotMatch(g.element('#st-status').textContent, /^Risky:/);
   }));

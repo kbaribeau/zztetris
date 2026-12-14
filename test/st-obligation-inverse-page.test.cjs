@@ -257,8 +257,7 @@ test('inverse page: accepted Begin Reset marker is reversed with the pre-input c
         obligationContext: current,
         openingPhase: false,
       });
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     assert.doesNotMatch(
       g.element('#st-import-status').textContent,
       /rejected/i,
@@ -549,8 +548,7 @@ test('inverse page: async Left marker callback faults retain current work and re
           return result;
         },
       };
-      g.element('#st-snapshot').value = JSON.stringify(f.observation);
-      g.click('#st-import');
+      g.dropStJSON(JSON.stringify(f.observation));
       assert.doesNotMatch(
         g.element('#st-import-status').textContent,
         /rejected/i,

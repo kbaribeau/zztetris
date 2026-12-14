@@ -287,18 +287,16 @@
   const setText = (node, text) => {
     if (node.textContent !== text) node.textContent = text;
   };
-  let fileImportRequest = 0;
+  let importRequest = 0;
   function importStatus(
     text,
-    { rejected = false, field = $('st-snapshot') } = {},
+    { rejected = false, field = $('st-import-drop') } = {},
   ) {
-    const status = $('st-import-status'),
-      input = field;
-    for (const id of ['st-snapshot', 'st-import-file']) {
+    const status = $('st-import-status');
+    for (const id of ['st-import-drop', 'st-import-file']) {
       $(id).removeAttribute('aria-invalid');
-      $(id).removeAttribute('aria-describedby');
+      $(id).setAttribute('aria-describedby', 'st-import-drop-help');
     }
-    $('st-import-file').setAttribute('aria-describedby', 'st-import-file-help');
     $('st-import-result').dataset.result = rejected ? 'rejected' : 'notice';
     for (const id of [
       'st-import-error-title',
@@ -306,25 +304,19 @@
       'st-import-error-indicator',
     ])
       $(id).hidden = !rejected;
-    if (rejected)
-      setText(
-        $('st-import-error-note'),
-        'Your input and current game are unchanged.',
-      );
     status.setAttribute('role', rejected ? 'alert' : 'status');
     status.setAttribute('aria-live', rejected ? 'assertive' : 'polite');
     if (rejected) {
       $('st-import-options').open = true;
-      input.setAttribute('aria-invalid', 'true');
-      input.setAttribute('aria-describedby', 'st-import-status');
-      // Replace even identical text so a repeated failed attempt updates the live
-      // region. Never interpret parser/validator messages as HTML or move focus.
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute(
+        'aria-describedby',
+        'st-import-drop-help st-import-status',
+      );
+      // Replace even identical text so each rejection is announced. Treat parser
+      // messages as text and do not steal focus.
       status.replaceChildren(document.createTextNode(text));
-    } else {
-      input.removeAttribute('aria-invalid');
-      input.removeAttribute('aria-describedby');
-      setText(status, text);
-    }
+    } else setText(status, text);
   }
   // Worker metadata is not markup or an unrestricted navigation destination.
   // Keep this exact allowlist independent of imported snapshots and planner data.
@@ -1035,7 +1027,7 @@
       replayBoundary = 'mode',
     } = {},
   ) {
-    fileImportRequest++;
+    importRequest++;
     cancel();
     stopRepeating();
     planContinuity = null;
@@ -1170,7 +1162,7 @@
     };
   }
   function undo() {
-    fileImportRequest++;
+    importRequest++;
     if (!undoHistory.length) return;
     cancel();
     stopRepeating();
@@ -1237,7 +1229,7 @@
     render();
   }
   function act(action) {
-    fileImportRequest++;
+    importRequest++;
     try {
       if (action === 'UNDO') {
         undo();
@@ -1978,7 +1970,7 @@
     });
   }
   function installSession(prepared, tail = null, restarting = false) {
-    fileImportRequest++;
+    importRequest++;
     // Normalize before mutation: Reset must restore the current checkpoint,
     // not an older envelope or discarded executable certificates.
     const envelope = STSession.create(prepared.state, prepared);
@@ -2057,26 +2049,33 @@
         (prepared.warnings.length ? ' ' + prepared.warnings.join(' ') : ''),
     );
   }
+  function downloadJSON(value, filename) {
+    const link = document.createElement('a'),
+      url = URL.createObjectURL(
+        new Blob([JSON.stringify(value, null, 2)], {
+          type: 'application/json',
+        }),
+      );
+    try {
+      link.href = url;
+      link.download = filename;
+      link.hidden = true;
+      document.body.appendChild(link);
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
   $('st-export-session').addEventListener('click', () => {
     try {
-      const session = exportSession(),
-        text = JSON.stringify(session, null, 2);
-      const link = document.createElement('a'),
-        url = URL.createObjectURL(
-          new Blob([text], { type: 'application/json' }),
-        );
-      try {
-        link.href = url;
-        link.download = STSession.exportFilename(session.suggestedFileName);
-        link.hidden = true;
-        document.body.appendChild(link);
-        link.click();
-      } finally {
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      const session = exportSession();
+      downloadJSON(
+        session,
+        STSession.exportFilename(session.suggestedFileName),
+      );
       importStatus(
-        'Download requested for the current coaching session. The browser controls the filename and save location; hidden future, Undo and diagnostic counters were excluded.',
+        'Download requested for the current coaching session. Hidden future, Undo and diagnostic counters were excluded.',
       );
     } catch (error) {
       diagnostic(error, { operation: 'session-export' });
@@ -2084,23 +2083,17 @@
     }
   });
   $('st-export').addEventListener('click', () => {
-    $('st-snapshot').value = JSON.stringify(
+    downloadJSON(
       { ...observation(), suggestedFileName },
-      null,
-      2,
+      'st-lab-snapshot.json',
     );
-    importStatus('Exported visible state only; hidden future was excluded.');
+    importStatus(
+      'Download requested for the visible snapshot; hidden future was excluded.',
+    );
   });
-  $('st-snapshot').addEventListener('input', () => {
-    fileImportRequest++;
-    if ($('st-import-result').dataset.result === 'rejected')
-      setText(
-        $('st-import-error-note'),
-        'Previous import attempt was rejected. Your edits have not been revalidated; the current game is unchanged.',
-      );
-  });
-  function importJSON(text, field = $('st-snapshot')) {
-    fileImportRequest++;
+
+  function importJSON(text, field) {
+    importRequest++;
     try {
       if (text.length > STSession.LIMITS.bytes)
         throw new Error('Import exceeds size limit.');
@@ -2158,38 +2151,190 @@
       });
     }
   }
-  $('st-import').addEventListener('click', () =>
-    importJSON($('st-snapshot').value),
-  );
-  const fileInput = $('st-import-file');
-  fileInput.addEventListener('click', () => {
-    fileImportRequest++;
-  });
-  fileInput.addEventListener('cancel', () => {
-    fileImportRequest++;
-  });
-  fileInput.addEventListener('change', async () => {
-    const request = ++fileImportRequest;
-    const file = fileInput.files?.[0];
-    fileInput.value = ''; // Selecting the same file again must trigger a new read.
-    if (!file) return;
-    if (file.size > STSession.LIMITS.bytes) {
-      importStatus('Import rejected: Import exceeds size limit.', {
-        rejected: true,
-        field: fileInput,
-      });
+  const fileInput = $('st-import-file'),
+    dropZone = $('st-import-drop'),
+    panel = $('st-import-options'),
+    linkMarker = '#st-import=',
+    liveLab = new URL('https://kbaribeau.github.io/zztetris/st-lab.html'),
+    limit = STSession.LIMITS.bytes;
+  function rejectImport(message, field) {
+    importStatus(`Import rejected: ${message}`, { rejected: true, field });
+  }
+  async function importFile(file, field, request) {
+    if (file.size > limit) {
+      rejectImport('Import exceeds size limit.', field);
       return;
     }
     try {
       const text = await file.text();
-      if (request !== fileImportRequest) return;
-      importJSON(text, fileInput);
+      if (request === importRequest) importJSON(text, field);
     } catch {
-      if (request !== fileImportRequest) return;
-      importStatus(
-        'Import rejected: The file could not be read. Select it again or paste its JSON.',
-        { rejected: true, field: fileInput },
+      if (request === importRequest)
+        rejectImport(
+          'The file could not be read. Choose or drop it again.',
+          field,
+        );
+    }
+  }
+  fileInput.addEventListener('click', () => {
+    importRequest++;
+  });
+  fileInput.addEventListener('cancel', () => {
+    importRequest++;
+  });
+  fileInput.addEventListener('change', () => {
+    const request = ++importRequest,
+      files = Array.from(fileInput.files ?? []);
+    // Selecting the same file again must trigger a new read.
+    fileInput.value = '';
+    if (files.length === 1) void importFile(files[0], fileInput, request);
+  });
+  function droppedURL(transfer) {
+    const links = transfer
+      .getData('text/uri-list')
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((s) => s && !s.startsWith('#'));
+    if (links.length > 1)
+      throw new Error('Drop one link or JSON file at a time.');
+    const promised = transfer.getData('DownloadURL');
+    return (
+      links[0] ||
+      transfer.getData('text/x-moz-url').split(/\r?\n/)[0].trim() ||
+      promised.match(/^[^:]+:[^:]*:(https:\/\/.+)$/i)?.[1] ||
+      transfer.getData('text/plain').trim()
+    );
+  }
+  function embeddedSnapshot(url) {
+    if (!url.hash.startsWith(linkMarker)) return null;
+    const local = new URL(location.href);
+    if (
+      ![local, liveLab].some(
+        (page) => url.origin === page.origin && url.pathname === page.pathname,
+      )
+    )
+      throw new Error('This is not an ST Lab import link.');
+    const payload = url.hash.slice(linkMarker.length);
+    if (payload.length > Math.ceil((limit * 4) / 3))
+      throw new Error('Import exceeds size limit.');
+    try {
+      if (!/^[A-Za-z0-9_-]+$/.test(payload)) throw new Error();
+      const bytes = Uint8Array.from(
+        atob(payload.replaceAll('-', '+').replaceAll('_', '/')),
+        (c) => c.charCodeAt(0),
       );
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      throw new Error('This ST Lab import link is incomplete or invalid.');
+    }
+  }
+  async function importRemote(url, request) {
+    const controller = new AbortController(),
+      timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(url.href, {
+        mode: 'cors',
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        signal: controller.signal,
+      });
+      if (
+        !response.ok ||
+        !response.body ||
+        /(?:text\/html|application\/xhtml\+xml)/i.test(
+          response.headers.get('content-type') ?? '',
+        )
+      )
+        throw new Error('unreadable response');
+      if (Number(response.headers.get('content-length')) > limit) {
+        controller.abort();
+        if (request === importRequest)
+          rejectImport('Import exceeds size limit.', dropZone);
+        return;
+      }
+      const reader = response.body.getReader(),
+        decoder = new TextDecoder('utf-8', { fatal: true });
+      let bytes = 0,
+        text = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (request !== importRequest) {
+          controller.abort();
+          return;
+        }
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > limit) {
+          controller.abort();
+          rejectImport('Import exceeds size limit.', dropZone);
+          return;
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      if (request === importRequest)
+        importJSON(text + decoder.decode(), dropZone);
+    } catch {
+      if (request === importRequest)
+        rejectImport(
+          'ST Lab could not read this link. Download the JSON, then drop the file here.',
+          dropZone,
+        );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  dropZone.addEventListener('dragover', (event) => {
+    if (!panel.open || !event.dataTransfer) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    dropZone.dataset.dragging = 'true';
+  });
+  dropZone.addEventListener('dragleave', (event) => {
+    if (!event.relatedTarget || !dropZone.contains(event.relatedTarget))
+      delete dropZone.dataset.dragging;
+  });
+  panel.addEventListener('toggle', () => {
+    if (!panel.open) delete dropZone.dataset.dragging;
+  });
+  dropZone.addEventListener('drop', (event) => {
+    if (!panel.open || !event.dataTransfer) return;
+    event.preventDefault(); // Do not let the browser navigate to a dropped URL.
+    delete dropZone.dataset.dragging;
+    const request = ++importRequest,
+      transfer = event.dataTransfer,
+      files = Array.from(transfer.files ?? []);
+    try {
+      if (files.length > 1)
+        throw new Error('Drop one link or JSON file at a time.');
+      if (files.length === 1) {
+        void importFile(files[0], dropZone, request);
+        return;
+      }
+      const raw = droppedURL(transfer);
+      let url;
+      try {
+        url = new URL(raw);
+      } catch {
+        throw new Error('Drop an ST Lab import link or JSON file.');
+      }
+      if (url.protocol !== 'https:' || url.username || url.password)
+        throw new Error('Drop an HTTPS import link or a local JSON file.');
+      const snapshot = embeddedSnapshot(url);
+      if (snapshot !== null) {
+        importJSON(snapshot, dropZone);
+        return;
+      }
+      if (
+        !/\.json(?:\.bin)?$/i.test(url.pathname) &&
+        !url.hostname.endsWith('.oaiusercontent.com')
+      )
+        throw new Error(
+          'Use a direct JSON link, or download the attachment and drop the file.',
+        );
+      void importRemote(url, request);
+    } catch (error) {
+      rejectImport(error.message, dropZone);
     }
   });
   for (const mode of playModes) {

@@ -161,8 +161,7 @@ test('public inventory/page: Context consumes one genuine inventory receipt per 
       5,
       'Undo restores caller snapshot instead of replaying identity flow',
     );
-    g.element('#st-snapshot').value = JSON.stringify(savedSession);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(savedSession));
     assert.deepEqual(clone(g.window.stLab.publicInventory), after);
     g.window.stLab.act('HOLD');
     assert.equal(operations.length, 6);
@@ -317,15 +316,13 @@ test('public inventory/page: partial-origin session retains public bag uncertain
       streamCursor: 100,
       bag: B.fromObserved({ observed: [...'IJLOST'], startPhase: 0 }),
     });
-    g.element('#st-snapshot').value = JSON.stringify(state);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(state));
     const initial = clone(g.window.stLab.publicInventory),
       saved = g.window.stLab.exportSession();
     assert.equal(initial.originKnown, false);
     assert.ok(initial.knowledge);
     g.window.stLab.act('HD');
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     assert.deepEqual(clone(g.window.stLab.publicInventory), initial);
     g.window.stLab.act('HOLD');
     assert.equal(g.window.stLab.publicInventory.active.id, initial.hold.id);

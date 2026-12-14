@@ -326,7 +326,6 @@ function zip(files) {
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...entries, directory, end]);
 }
-const clipboard = `document.addEventListener('click',async e=>{const b=e.target.closest('button[data-copy]');if(!b)return;const id=b.dataset.copy,t=document.getElementById('json-'+id),s=document.getElementById('status-'+id);try{await navigator.clipboard.writeText(t.value);s.textContent='Copied. Paste into ST Lab, then Import position or session.';}catch{t.closest('details').open=true;t.focus();t.select();s.textContent='Clipboard unavailable. Copy the selected JSON manually.';}});`;
 const css = `:root{color-scheme:dark}body{max-width:1050px;margin:auto;padding:24px;background:#0b1220;color:#eef3fc;font:16px/1.6 system-ui}a{color:#9cceff}article{padding:24px;margin:28px 0;background:#142136;border-radius:12px}img{max-width:100%;height:auto}textarea{width:100%;height:160px}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:12px;font:inherit;cursor:pointer}code{overflow-wrap:anywhere}.notice{border-left:4px solid #edbd68;padding-left:16px}`;
 function render(manifest, cases, revision) {
   const files = {};
@@ -370,12 +369,12 @@ function render(manifest, cases, revision) {
         ? `All ${c.replay.locks} recorded locks in the supplied trace replayed. No search rerun.`
         : c.replay.note;
     cards += `<article id="${c.id}"><h2>${esc(c.id)} — ${esc(c.title)}</h2><p>${esc(c.why)}</p><p><strong>Question:</strong> ${esc(c.question)}</p><p>${esc(c.boundary)}</p><p>Source: ${esc(c.sourceRevision)}. ${esc(summary)}</p><p>${esc(c.warnings.join(' '))}</p><img src="data:image/png;base64,${png.toString('base64')}" alt="${esc(c.id)} public board, active outline, HOLD and visible preview"/><p><a href="${prefix}overview.svg">SVG source</a> · <a href="${link}">Open English Fumen</a> · <a href="${prefix}validation.json">Validation details</a></p><details><summary>Selectable Fumen text</summary><textarea readonly>${esc(c.code)}</textarea></details>${Import.controls(c.practice, c.id)}<p>Finite private supply: ${c.practice.privatePractice.tail.length} draws after the visible preview. Restart restores this exercise. Ordinary exports exclude the private tail.</p><details><summary>Verification and limitations</summary><pre>${esc(JSON.stringify(verification, null, 2))}</pre></details></article>`;
-    md += `## ${c.id} — ${c.title}\n\n${c.why}\n\nQuestion: ${c.question}\n\n${c.boundary}\n\n[![${c.id} overview](${prefix}overview.png)](${prefix}overview.svg)\n\n[Play/copy import](review.html#${c.id}) · [English Fumen](${link}) · [Validation](${prefix}validation.json)\n\n${summary}\n\n`;
+    md += `## ${c.id} — ${c.title}\n\n${c.why}\n\nQuestion: ${c.question}\n\n${c.boundary}\n\n[![${c.id} overview](${prefix}overview.png)](${prefix}overview.svg)\n\n[Play/import](review.html#${c.id}) · [English Fumen](${link}) · [Validation](${prefix}validation.json)\n\n${summary}\n\n`;
   }
   put('README.md', md);
   put(
     'review.html',
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(manifest.title)}</title><style>${css}</style></head><body><h1>${esc(manifest.title)}</h1><p class="notice">${esc(manifest.limitations)}</p><p>Expected app: ${esc(manifest.expectedAppRevision)}. Generator revision: ${esc(revision)}.</p><p>Open ST Lab at the expected revision. Copy the long-practice JSON, paste it into the existing textbox, then choose <strong>Import position or session</strong>. If clipboard access fails, copy the selected fallback text. These are diagrams, not screenshots.</p><nav>${cases.map((c) => `<a href="#${c.id}">${esc(c.id)}: ${esc(c.title)}</a>`).join(' · ')}</nav>${cards}<script>${clipboard}</script></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(manifest.title)}</title><style>${css}</style></head><body><h1>${esc(manifest.title)}</h1><p class="notice">${esc(manifest.limitations)}</p><p>Expected app: ${esc(manifest.expectedAppRevision)}. Generator revision: ${esc(revision)}.</p><p>Open <a href="${Import.labURL}" target="_blank" rel="noopener">ST Lab</a> at the expected revision. Expand <strong>Position and session import / export</strong> and drop a long-practice link into it. You can also download and drop the JSON file. These are diagrams, not screenshots.</p><nav>${cases.map((c) => `<a href="#${c.id}">${esc(c.id)}: ${esc(c.title)}</a>`).join(' · ')}</nav>${cards}</body></html>`,
   );
   put('validation.json', {
     schemaVersion: 1,
@@ -394,7 +393,14 @@ function render(manifest, cases, revision) {
       }
       if (url.startsWith('data:')) continue;
       if (url.startsWith('https:')) {
-        assert(url.startsWith('https://fumen.sixwi.de/#?'));
+        assert(
+          url.startsWith('https://fumen.sixwi.de/#?') ||
+            url === Import.labURL ||
+            cases.some(
+              (c) => url === Import.linkForJSON(JSON.stringify(c.practice)),
+            ),
+          'Unexpected review link',
+        );
         assert.equal(new URL(url).search, '');
         continue;
       }
@@ -502,6 +508,5 @@ module.exports = {
   svg,
   zip,
   crc32,
-  clipboard,
   codec,
 };

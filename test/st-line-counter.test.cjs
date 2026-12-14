@@ -5,8 +5,7 @@ const { withPage } = require('./support/page.cjs'),
   R = require('../st-rules'),
   F = require('../st-fixtures');
 function importState(g, s) {
-  g.element('#st-snapshot').value = JSON.stringify(s);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(s));
 }
 function count(g, n, label = 'Lines since import') {
   const scope = label.replace('Lines ', '');
@@ -93,7 +92,7 @@ test('line counter: restart, random reset, modes and imports establish explicit 
       'rejected import leaves the session intact',
     );
     g.click('#st-export');
-    const exported = JSON.parse(g.element('#st-snapshot').value);
+    const exported = JSON.parse(g.downloads.at(-1).text);
     assert.deepEqual(exported, {
       ...g.snapshot(),
       suggestedFileName: 'st-lab-coaching-export.json',

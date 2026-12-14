@@ -21,14 +21,13 @@ const { withPage } = require('./support/page.cjs');
 const clone = (x) => JSON.parse(JSON.stringify(x));
 function attempt(g, input) {
   const text = typeof input === 'string' ? input : JSON.stringify(input);
-  g.input('#st-snapshot', text);
-  g.click('#st-import');
+  assert.equal(g.dropStJSON(text).defaultPrevented, true);
   return text;
 }
 function rejection(g, message) {
   const status = g.element('#st-import-status'),
     result = g.element('#st-import-result'),
-    field = g.element('#st-snapshot');
+    field = g.element('#st-import-drop');
   assert.equal(status.textContent, message);
   assert.equal(result.dataset.result, 'rejected');
   assert.equal(status.getAttribute('role'), 'alert');
@@ -39,16 +38,19 @@ function rejection(g, message) {
   assert.equal(g.element('#st-import-options').open, true);
   assert.equal(g.element('#st-import-error-indicator').hidden, false);
   assert.equal(field.getAttribute('aria-invalid'), 'true');
-  assert.equal(field.getAttribute('aria-describedby'), status.id);
+  assert.equal(
+    field.getAttribute('aria-describedby'),
+    'st-import-drop-help ' + status.id,
+  );
   assert.ok(
     field.compareDocumentPosition(result) &
       g.window.Node.DOCUMENT_POSITION_FOLLOWING,
-    'result follows JSON',
+    'result follows drop zone',
   );
   assert.ok(
-    result.compareDocumentPosition(g.element('#st-import')) &
+    result.compareDocumentPosition(g.element('#st-export')) &
       g.window.Node.DOCUMENT_POSITION_FOLLOWING,
-    'result precedes Import',
+    'result precedes export actions',
   );
   assert.equal(
     result.querySelectorAll('button, a').length,
@@ -74,45 +76,39 @@ function notice(g, pattern) {
     'st-import-error-indicator',
   ])
     assert.equal(g.element('#' + id).hidden, true);
-  assert.equal(g.element('#st-snapshot').hasAttribute('aria-invalid'), false);
   assert.equal(
-    g.element('#st-snapshot').hasAttribute('aria-describedby'),
+    g.element('#st-import-drop').hasAttribute('aria-invalid'),
     false,
   );
+  assert.equal(
+    g.element('#st-import-drop').getAttribute('aria-describedby'),
+    'st-import-drop-help',
+  );
 }
-test('st-import-alert/parse rejection is prominent, preserves JSON/game and leaves keyboard focus alone', () =>
+test('st-import-drop/closed by default, no paste field, invalid drop preserves game and focus', () =>
   withPage('st-lab.html', {}, (g) => {
     const before = g.snapshot(),
-      field = g.element('#st-snapshot');
-    field.focus();
-    field.value = '{"board":';
-    field.setSelectionRange(2, 5);
-    g.click('#st-import');
-    rejection(g, 'Import rejected: Unexpected end of JSON input');
-    assert.equal(field.value, '{"board":');
-    assert.deepEqual(g.snapshot(), before);
-    assert.equal(g.window.document.activeElement, field);
-    assert.equal(field.selectionStart, 2);
-    assert.equal(field.selectionEnd, 5);
-    const saved = g.element('#st-import-status').textContent;
-    g.input('#st-snapshot', '{"board":[]}');
-    assert.equal(
-      g.element('#st-import-status').textContent,
-      saved,
-      'editing retains the previous rejection',
+      panel = g.element('#st-import-options');
+    assert.equal(panel.open, false);
+    assert.equal(panel.querySelector('textarea'), null);
+    assert.match(
+      panel.querySelector('summary').textContent,
+      /Position and session import \/ export/,
     );
-    assert.equal(field.readOnly, false);
-    assert.equal(field.disabled, false);
+    panel.querySelector('summary').click();
+    assert.equal(panel.open, true);
+    const picker = g.element('#st-import-file');
+    picker.focus();
+    attempt(g, '{"board":');
+    rejection(g, 'Import rejected: Unexpected end of JSON input');
+    assert.deepEqual(g.snapshot(), before);
+    assert.equal(g.window.document.activeElement, picker);
     assert.match(
       g.element('#st-import-error-note').textContent,
-      /Previous import attempt.*not been revalidated/,
+      /current game is unchanged/,
     );
-    g.element('#st-import-options').open = false;
-    assert.equal(
-      g.element('#st-import-error-indicator').hidden,
-      false,
-      'collapsed summary keeps textual failure cue',
-    );
+    panel.open = false;
+    assert.equal(g.element('#st-import-error-indicator').hidden, false);
   }));
 test('st-import-alert/actual multiple position failures retain exact codes and do not cancel a live worker', () =>
   withPage('st-lab.html', {}, (g) => {
@@ -141,12 +137,11 @@ test('st-import-alert/actual multiple position failures retain exact codes and d
       revision: -1,
       streamCursor: -1,
     };
-    const text = attempt(g, bad);
+    attempt(g, bad);
     rejection(
       g,
       'Import rejected: unsupported-profile; invalid-board; invalid-queue; invalid-hold; invalid-hold-availability; invalid-revision; invalid-stream-cursor',
     );
-    assert.equal(g.element('#st-snapshot').value, text);
     assert.deepEqual(g.snapshot(), before);
     assert.equal(worker.terminated, undefined);
     const long = { ...before, queue: ['I', 'J', 'L', 'O', 'S', 'T', 'Z'] };
@@ -189,9 +184,8 @@ test('st-import-alert/session schema, settings and current-accounting rejections
     );
     cases.push([accounting, accountingMessage]);
     for (const [bad, message] of cases) {
-      const text = attempt(g, bad);
+      attempt(g, bad);
       rejection(g, 'Import rejected: ' + message);
-      assert.equal(g.element('#st-snapshot').value, text);
       assert.deepEqual(g.snapshot(), before);
     }
   }));
@@ -205,9 +199,9 @@ test('st-import-alert/repeated identical failures generate fresh text mutations 
     await Promise.resolve();
     const first = records.length;
     assert.ok(first > 0);
-    const field = g.element('#st-snapshot');
+    const field = g.element('#st-import-file');
     field.focus();
-    g.click('#st-import');
+    attempt(g, '{"board":');
     await Promise.resolve();
     assert.ok(
       records.length > first,
@@ -215,7 +209,6 @@ test('st-import-alert/repeated identical failures generate fresh text mutations 
     );
     rejection(g, 'Import rejected: Unexpected end of JSON input');
     assert.equal(g.window.document.activeElement, field);
-    assert.equal(field.value, '{"board":');
     observer.disconnect();
   }));
 test('st-import-alert/parser messages containing markup are rendered only as text', () =>
@@ -232,7 +225,6 @@ test('st-import-alert/parser messages containing markup are rendered only as tex
     assert.match(g.element('#st-import-status').textContent, /<img/);
     assert.equal(g.element('#st-import-status').children.length, 0);
     assert.equal(g.window.importInjected, undefined);
-    assert.equal(g.element('#st-snapshot').value, bad);
   }));
 test('st-import-alert/success, accepted-session warnings, exports and mode changes clear only rejection presentation', () =>
   withPage('st-lab.html', {}, (g) => {
@@ -256,7 +248,7 @@ test('st-import-alert/success, accepted-session warnings, exports and mode chang
     attempt(g, session);
     notice(g, /^Session imported\. Advice will be revalidated\.$/);
     for (const [button, pattern] of [
-      ['#st-export', /^Exported visible state only/],
+      ['#st-export', /^Download requested for the visible snapshot/],
       [
         '#st-export-session',
         /^Download requested for the current coaching session/,
@@ -265,13 +257,7 @@ test('st-import-alert/success, accepted-session warnings, exports and mode chang
       attempt(g, '{');
       g.click(button);
       notice(g, pattern);
-      assert.doesNotThrow(() =>
-        JSON.parse(
-          button === '#st-export-session'
-            ? g.downloads.at(-1).text
-            : g.element('#st-snapshot').value,
-        ),
-      );
+      assert.doesNotThrow(() => JSON.parse(g.downloads.at(-1).text));
     }
     // Export availability is a notice, not a false claim that an import failed.
     attempt(g, '{');
@@ -306,15 +292,13 @@ async function selectedFile(g, file) {
   await Promise.resolve();
 }
 
-test('st-import-file/native session and legacy snapshot share paste validation; same file can retry', () =>
+test('st-import-file/native session and legacy snapshot use the same validation; same file can retry', () =>
   withPage('st-lab.html', {}, async (g) => {
     const session = clone(g.window.stLab.exportSession());
-    g.input('#st-snapshot', 'keep this paste');
     g.window.stLab.act('L');
     const file = { size: 100, text: async () => JSON.stringify(session) };
     await selectedFile(g, file);
     assert.deepEqual(g.snapshot(), session.position);
-    assert.equal(g.element('#st-snapshot').value, 'keep this paste');
     assert.equal(g.element('#st-import-file').value, '');
     g.window.stLab.act('R');
     await selectedFile(g, file);
@@ -328,9 +312,8 @@ test('st-import-file/native session and legacy snapshot share paste validation; 
     assert.match(g.element('#st-import-status').textContent, /migrated/);
   }));
 
-test('st-import-file/cancel, read failure, malformed and oversized files leave live game and paste intact', () =>
+test('st-import-file/cancel, read failure, malformed and oversized files leave the live game intact', () =>
   withPage('st-lab.html', {}, async (g) => {
-    g.input('#st-snapshot', 'draft');
     const before = clone(g.window.stLab.exportSession());
     await selectedFile(g, null);
     for (const file of [
@@ -354,13 +337,12 @@ test('st-import-file/cancel, read failure, malformed and oversized files leave l
     ]) {
       await selectedFile(g, file);
       assert.deepEqual(clone(g.window.stLab.exportSession()), before);
-      assert.equal(g.element('#st-snapshot').value, 'draft');
       assert.equal(
         g.element('#st-import-file').getAttribute('aria-invalid'),
         'true',
       );
       assert.equal(
-        g.element('#st-snapshot').hasAttribute('aria-invalid'),
+        g.element('#st-import-drop').hasAttribute('aria-invalid'),
         false,
       );
       assert.equal(
@@ -370,13 +352,12 @@ test('st-import-file/cancel, read failure, malformed and oversized files leave l
     }
   }));
 
-test('st-import-file/late read cannot overwrite play, newer paste, newer file, edit or cancellation', () =>
+test('st-import-file/late read cannot overwrite play, newer drop, newer file or cancellation', () =>
   withPage('st-lab.html', {}, async (g) => {
     const initial = clone(g.window.stLab.exportSession());
     for (const invalidate of [
       () => g.window.stLab.act('L'),
       () => attempt(g, JSON.stringify(initial)),
-      () => g.input('#st-snapshot', 'new draft'),
       () =>
         g
           .element('#st-import-file')
@@ -420,4 +401,100 @@ test('st-import-file/a valid delayed file cannot roll back a move made while rea
     await Promise.resolve();
     await Promise.resolve();
     assert.deepEqual(clone(g.window.stLab.exportSession()), moved);
+  }));
+
+test('st-import-drop/a file takes precedence over its attachment URL, multiple drops are rejected', () =>
+  withPage('st-lab.html', {}, async (g) => {
+    const saved = g.snapshot();
+    g.window.stLab.act('L');
+    g.element('#st-import-options').open = true;
+    const file = { size: 100, text: async () => JSON.stringify(saved) };
+    const transfer = {
+      getData: () => 'https://files.oaiusercontent.com/signed/attachment',
+      files: [file],
+    };
+    assert(g.dropStTransfer(transfer).defaultPrevented);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(
+      { ...g.snapshot(), revision: 0 },
+      { ...saved, revision: 0 },
+    );
+    assert(g.dropStTransfer({ files: [file, file] }).defaultPrevented);
+    assert.match(
+      g.element('#st-import-status').textContent,
+      /one link or JSON file/,
+    );
+    assert.deepEqual(
+      { ...g.snapshot(), revision: 0 },
+      { ...saved, revision: 0 },
+    );
+  }));
+
+test('st-import-drop/direct HTTPS links read bounded JSON without sending credentials', () =>
+  withPage('st-lab.html', {}, async (g) => {
+    const saved = g.snapshot();
+    g.window.stLab.act('L');
+    const calls = [];
+    g.window.fetch = async (url, options) => {
+      calls.push([url, options]);
+      return new Response(JSON.stringify(saved), {
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    assert(
+      g.dropStLink('https://files.example.com/practice.json').defaultPrevented,
+    );
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(
+      { ...g.snapshot(), revision: 0 },
+      { ...saved, revision: 0 },
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 'https://files.example.com/practice.json');
+    assert.equal(calls[0][1].credentials, 'omit');
+    assert.equal(calls[0][1].redirect, 'error');
+    assert.equal(calls[0][1].referrerPolicy, 'no-referrer');
+    g.dropStLink('https://other.example/st-lab.html#st-import=ew');
+    assert.match(
+      g.element('#st-import-status').textContent,
+      /not an ST Lab import link/,
+    );
+    g.dropStLink('javascript:alert(1)');
+    assert.match(
+      g.element('#st-import-status').textContent,
+      /HTTPS import link/,
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(
+      { ...g.snapshot(), revision: 0 },
+      { ...saved, revision: 0 },
+    );
+  }));
+
+test('st-import-drop/an unreadable or oversized link offers the file path and leaves the game alone', () =>
+  withPage('st-lab.html', {}, async (g) => {
+    const before = g.snapshot(),
+      target = 'https://files.example.com/practice.json';
+    g.window.fetch = async () => {
+      throw new Error('private URL or CORS');
+    };
+    g.dropStLink(target);
+    await new Promise((r) => setImmediate(r));
+    assert.match(
+      g.element('#st-import-status').textContent,
+      /Download the JSON/,
+    );
+    g.window.fetch = async () =>
+      new Response('{}', {
+        headers: {
+          'content-length': String(g.window.STSession.LIMITS.bytes + 1),
+        },
+      });
+    g.dropStLink(target);
+    await new Promise((r) => setImmediate(r));
+    assert.match(
+      g.element('#st-import-status').textContent,
+      /exceeds size limit/,
+    );
+    assert.deepEqual(g.snapshot(), before);
   }));

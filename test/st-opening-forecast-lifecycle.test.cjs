@@ -165,13 +165,11 @@ test('opening forecast lifecycle/UI passes replenished public state, retains com
     );
     recapture();
     const envelope = g.window.stLab.exportSession();
-    g.element('#st-snapshot').value = JSON.stringify(envelope);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(envelope));
     req = request();
     assert.equal(req.options.openingForecast, undefined);
     recapture();
-    g.element('#st-snapshot').value = JSON.stringify(initial);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(initial));
     req = request();
     assert.equal(req.options.openingForecast, undefined);
     recapture();

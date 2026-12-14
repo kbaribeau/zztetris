@@ -496,8 +496,7 @@ test('pending L / exact target survives clears, advice loss, movement, HOLD, sam
       }
       terminate() {}
     };
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     g.advance(40);
     let req = workers.at(-1).message;
     const Context = require('../st-obligation-context'),

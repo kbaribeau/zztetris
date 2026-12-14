@@ -28,8 +28,7 @@ function workers(g) {
   return all;
 }
 function load(g, data) {
-  g.element('#st-snapshot').value = JSON.stringify(data);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(data));
   assert.doesNotMatch(g.element('#st-import-status').textContent, /rejected/i);
 }
 test('Left plan page / selected work survives lost advice and trusted session import, actual J pays and Undo restores', () =>

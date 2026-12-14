@@ -91,7 +91,7 @@ test('st-cycle-ui/matching hard drop retains origin-bound proof after preview re
     assert.equal(next.commitment.advice.marker, 'remaining-cycle-proof');
     assert.deepEqual(next.commitment.observation, next.observation);
     g.click('#st-export');
-    const exported = JSON.parse(g.element('#st-snapshot').value);
+    const exported = JSON.parse(g.downloads.at(-1).text);
     assert.equal(exported.commitment, undefined);
   }));
 test('st-cycle-ui/reset and imported metadata cannot resurrect a commitment', () =>
@@ -104,11 +104,12 @@ test('st-cycle-ui/reset and imported metadata cannot resurrect a commitment', ()
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
     workers.at(-1).respond(advice(workers.at(-1).message.observation));
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...g.snapshot(),
-      commitment: { observation: g.snapshot(), advice: plan },
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...g.snapshot(),
+        commitment: { observation: g.snapshot(), advice: plan },
+      }),
+    );
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
   }));
@@ -324,8 +325,7 @@ test('st-cycle-ui/real reserved I requires credited spin and fills the Pocket ac
       snapshot = require('./support/st-cycle-resources.json').holdI.snapshot,
       workers = setup(g),
       events = [];
-    g.element('#st-snapshot').value = JSON.stringify(snapshot);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(snapshot));
     g.advance(40);
     for (let lock = 0; lock < 3; lock++) {
       const request = workers.at(-1).message,
@@ -489,11 +489,12 @@ test('st-cycle-ui/finite paired-T proof does not authorize an unready Reset thro
     assert.equal(plan.target, null);
     workers.at(-1).respond(plan);
     const snapshot = g.snapshot();
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...snapshot,
-      construction: proof,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...snapshot,
+        construction: proof,
+      }),
+    );
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
     g.click('#st-reset');
@@ -576,12 +577,13 @@ test('st-cycle-ui/replacement-Z geometry does not invent an Extra-Z allowance in
     assert.equal(next.commitment, null);
     assert.equal(next.observation.queue.length, 6);
     assert.equal(g.window.stLab.resources.extraZ.status, 'unknown');
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...g.snapshot(),
-      construction: proof,
-      extraZ: { status: 'available' },
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...g.snapshot(),
+        construction: proof,
+        extraZ: { status: 'available' },
+      }),
+    );
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
     assert.equal(g.window.stLab.resources.extraZ.status, 'unknown');

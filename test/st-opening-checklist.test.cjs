@@ -99,8 +99,7 @@ test('opening tile checklist follows actual locks, Undo, fresh restart and sessi
     assert.match(completed, /✅ First T-spin double/);
     g.window.stLab.act('UNDO');
     assert.equal(detail(), last);
-    g.element('#st-snapshot').value = JSON.stringify(session);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(session));
     assert.equal(detail(), completed);
     g.click('#st-reset');
     assert.equal(detail(), completed);

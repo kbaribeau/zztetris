@@ -169,8 +169,7 @@ test('unclassified S: current session and real UI Undo restore named duties or r
       false,
     );
     assertSevere(prepared.state, resource);
-    g.element('#st-snapshot').value = JSON.stringify(pack(cases[0]));
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(pack(cases[0])));
     for (const step of require('./fixtures/unclassified-s.json')
       .observedActionsBetweenCases)
       g.window.stLab.act(step.action);
@@ -436,8 +435,7 @@ test('unclassified S: actual disposal severity survives initialization, current 
       'unavailable',
       'Native schema rejects obsolete sidecar fields',
     );
-    g.element('#st-snapshot').value = JSON.stringify(pack(f, false));
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(pack(f, false)));
     for (const action of f.advice.witness) g.window.stLab.act(action);
     g.click('#st-export-session');
     const actual = Session.prepare(JSON.parse(g.downloads.at(-1).text));

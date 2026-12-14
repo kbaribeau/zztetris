@@ -5,8 +5,7 @@ const { withPage } = require('./support/page.cjs'),
   R = require('../st-rules');
 const clone = (x) => JSON.parse(JSON.stringify(x));
 function load(g, s) {
-  g.element('#st-snapshot').value = JSON.stringify(s);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(s));
   assert.match(g.element('#st-import-status').textContent, /Snapshot imported/);
 }
 // Keep the old UI file's long Undo/import coverage against the current
@@ -110,8 +109,7 @@ test('current inventory UI: imports, rejected imports, reset and readback stay i
     assert.equal(inventory(g).streamCursor, initial.streamCursor + 1);
     const saved = current(g),
       publicBefore = g.snapshot();
-    g.element('#st-snapshot').value = '{}';
-    g.click('#st-import');
+    g.dropStJSON('{}');
     assert.deepEqual(current(g), saved);
     assert.deepEqual(g.snapshot(), publicBefore);
     const read = g.window.stLab.obligationContext,
@@ -127,7 +125,7 @@ test('current inventory UI: imports, rejected imports, reset and readback stay i
     assert.deepEqual(requests.at(-1).options.obligationContext, saved);
     assert.equal('obligationContext' in requests.at(-1).observation, false);
     g.click('#st-export');
-    const exported = JSON.parse(g.element('#st-snapshot').value);
+    const exported = JSON.parse(g.downloads.at(-1).text);
     assert.equal('pieceLedger' in exported, false);
     load(g, {
       ...exported,

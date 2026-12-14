@@ -84,9 +84,10 @@ known evaluator-only fields nested in candidate data are rejected.
 
 ## Output and viewer behavior
 
-- `review.html`: interactive priority index, embedded PNG boards, one copy-import
-  control and selectable long-practice JSON per case. On clipboard failure,
-  text is selected for manual copy; success is never claimed after a denial.
+- `review.html`: interactive priority index, embedded PNG boards, and a
+  downloadable long-practice JSON per case. Short packages also get a draggable
+  ST Lab link with the JSON in its fragment, which the app reads locally on drop.
+  Keep links carrying private draws with the intended reviewer.
 - `README.md`: portable links to the HTML, diagrams, Fumen and receipts.
 - Per case: SVG, PNG rasterized from that SVG with pinned `@resvg/resvg-js`,
   canonical public session, private practice, Fumen text and validation receipt.
@@ -111,7 +112,7 @@ public sessions. Never add seed, hidden tape or evaluator provenance to advice.
 
 Automated checks cover production session/practice parsing, current obligations
 and plan continuity, replay when supplied, Fumen round-trip, English fragment
-URLs, local links, PNG encoding, ZIP checksums, clipboard fallback and real Lab
+URLs, local links, PNG encoding, ZIP checksums, link/file delivery and real Lab
 controller import/restart/undo/export through the offline DOM harness.
 
 Inspect generated PNGs for orientation, upper rows and label readability. Retain

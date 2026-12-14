@@ -421,8 +421,7 @@ test('notch transport: actual page rejects legacy sessions, imports current chec
       return workers.at(-1).message;
     };
     const install = (value) => {
-      g.element('#st-snapshot').value = JSON.stringify(value);
-      g.click('#st-import');
+      g.dropStJSON(JSON.stringify(value));
       assert.match(
         g.element('#st-import-status').textContent,
         /^Session imported/,
@@ -433,8 +432,7 @@ test('notch transport: actual page rejects legacy sessions, imports current chec
       old = legacySession(q.after, legacyQuad().history),
       before = clone(g.snapshot()),
       workerCount = workers.length;
-    g.element('#st-snapshot').value = JSON.stringify(old);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(old));
     assert.match(
       g.element('#st-import-status').textContent,
       /^Import rejected: Unsupported session format version/,

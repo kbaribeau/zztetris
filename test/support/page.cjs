@@ -203,6 +203,7 @@ async function boot(
       },
       beforeParse(w) {
         window = w;
+        w.TextDecoder = TextDecoder;
         // Browser download host seam: keep real product Blob/anchor code and
         // capture bytes/name, without claiming a disk save or browser rendering.
         const blobText = new WeakMap(),
@@ -466,6 +467,32 @@ async function boot(
         el.value = value;
         el.dispatchEvent(new window.Event('input', { bubbles: true }));
         healthy();
+      },
+      // A synthetic transfer with the URI/file payload a browser gives the
+      // actual drop listener. No test-only import API or network is used.
+      dropStTransfer(transfer) {
+        const event = new window.Event('drop', {
+          bubbles: true,
+          cancelable: true,
+        });
+        Object.defineProperty(event, 'dataTransfer', {
+          value: { files: [], getData: () => '', ...transfer },
+        });
+        element('#st-import-drop').dispatchEvent(event);
+        healthy();
+        return event;
+      },
+      dropStLink(href) {
+        element('#st-import-options').open = true;
+        return this.dropStTransfer({
+          getData: (type) => (type === 'text/uri-list' ? href : ''),
+        });
+      },
+      dropStJSON(text) {
+        return this.dropStLink(
+          'https://kbaribeau.github.io/zztetris/st-lab.html#st-import=' +
+            Buffer.from(text, 'utf8').toString('base64url'),
+        );
       },
       resetControls() {
         const reset = [...window.document.querySelectorAll('a, button')].find(

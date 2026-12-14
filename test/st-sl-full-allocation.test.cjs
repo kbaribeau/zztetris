@@ -855,8 +855,7 @@ test('SL session and actual page preserve selected proof through import, HOLD an
         });
       }
     };
-    g.element('#st-snapshot').value = raw;
-    g.click('#st-import');
+    g.dropStJSON(raw);
     assert.match(
       g.element('#st-import-status').textContent,
       /^Session imported\./,

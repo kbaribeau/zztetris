@@ -34,23 +34,18 @@ function sample(name) {
   return Session.create(state, { suggestedFileName: name });
 }
 function install(g, value) {
-  g.element('#st-snapshot').value = JSON.stringify(value);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(value));
   assert.doesNotMatch(g.element('#st-import-status').textContent, /rejected/);
 }
 function download(g, name) {
-  const prior = g.element('#st-snapshot').value,
+  const prior = g.snapshot(),
     n = g.downloads.length;
   g.click('#st-export-session');
   assert.equal(g.downloads.length, n + 1);
   const d = g.downloads.at(-1);
   assert.equal(d.filename, name);
   assert.equal(d.type, 'application/json');
-  assert.equal(
-    g.element('#st-snapshot').value,
-    prior,
-    'download never replaces import text',
-  );
+  assert.deepEqual(g.snapshot(), prior, 'download never changes the board');
   assert.match(
     g.element('#st-import-status').textContent,
     /Download requested/,
@@ -177,7 +172,7 @@ test('practice download excludes hidden tail and carries wrapper name; raw snaps
     g.window.stLab.act('RESET');
     download(g, 'snapshot-continuation.json');
     g.click('#st-export');
-    const raw = JSON.parse(g.element('#st-snapshot').value);
+    const raw = JSON.parse(g.downloads.at(-1).text);
     assert.equal(raw.suggestedFileName, 'snapshot-continuation.json');
     assert.equal(g.snapshot().suggestedFileName, undefined);
     install(g, raw);
@@ -217,10 +212,11 @@ test('failed export or rejected import cannot download stale JSON or replace the
       /Session export unavailable/,
     );
     g.window.STSession = original;
-    g.element('#st-snapshot').value = JSON.stringify({
-      suggestedFileName: 'rejected.json',
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        suggestedFileName: 'rejected.json',
+      }),
+    );
     assert.match(g.element('#st-import-status').textContent, /rejected/);
     download(g, 'accepted.json');
     const createURL = g.window.URL.createObjectURL;

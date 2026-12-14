@@ -69,8 +69,7 @@ function select(g, value) {
   g.element('#st-fixture').dispatchEvent(new g.window.Event('change'));
 }
 function imported(g, state) {
-  g.element('#st-snapshot').value = JSON.stringify(state);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(state));
   assert.match(g.element('#st-import-status').textContent, /Snapshot imported/);
 }
 // Reproduce retained public test supply through the real controller's shuffle,
@@ -453,13 +452,14 @@ function importPendingZ(g, { mandatory = false, spent = 'none' } = {}) {
   const current = Context.importState(f.obligationContext, {
     position: f.position,
   });
-  g.element('#st-snapshot').value = JSON.stringify(
-    Session.create(f.position, {
-      obligationContext: current,
-      openingPhase: true,
-    }),
+  g.dropStJSON(
+    JSON.stringify(
+      Session.create(f.position, {
+        obligationContext: current,
+        openingPhase: true,
+      }),
+    ),
   );
-  g.click('#st-import');
   assert.equal(g.element('#st-extra-z').dataset.state, 'opening-pending');
   return f;
 }

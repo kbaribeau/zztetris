@@ -233,6 +233,22 @@ select {
   padding: 16px;
   border: 1px solid #666;
 }
+.lab-import-drop {
+  margin: 12px 0;
+  padding: 16px;
+  border: 2px dashed #8294ae;
+  border-radius: 8px;
+}
+.lab-import-drop[data-dragging='true'] {
+  border-color: #ffc85b;
+  background: #272a31;
+}
+.lab-import-drop p {
+  margin-top: 0;
+}
+.lab-import-drop input {
+  max-width: 100%;
+}
 .lab-buttons {
   display: flex;
   flex-wrap: wrap;

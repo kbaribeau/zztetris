@@ -9,8 +9,7 @@ const fixture = require('./fixtures/seed10331-session-checkpoints.json');
 const clone = (x) => JSON.parse(JSON.stringify(x)),
   hidden = { storage: { stGuideVisible: 'false' } };
 function install(g, x) {
-  g.element('#st-snapshot').value = JSON.stringify(x);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(x));
   assert.doesNotMatch(g.element('#st-import-status').textContent, /rejected/i);
 }
 function read(g) {
@@ -194,8 +193,7 @@ test('session replay: tampered, incomplete, oversized and hidden-field payloads 
       change(bad);
       assert.throws(() => S.prepare(bad));
       const prior = g.snapshot();
-      g.element('#st-snapshot').value = JSON.stringify(bad);
-      g.click('#st-import');
+      g.dropStJSON(JSON.stringify(bad));
       assert.match(g.element('#st-import-status').textContent, /rejected/i);
       assert.deepEqual(g.snapshot(), prior);
     }
@@ -203,8 +201,7 @@ test('session replay: tampered, incomplete, oversized and hidden-field payloads 
     mismatched.coaching.obligationContext.state.sl.uncertainty.L = [1];
     assert.throws(() => S.prepare(mismatched), /endpoint accounting mismatch/);
     const before = g.snapshot();
-    g.element('#st-snapshot').value = JSON.stringify(mismatched);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(mismatched));
     assert.match(
       g.element('#st-import-status').textContent,
       /endpoint accounting mismatch/,

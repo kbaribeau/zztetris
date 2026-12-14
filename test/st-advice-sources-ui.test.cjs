@@ -295,13 +295,14 @@ test('st-sources/ui: resets and snapshot imports discard advice metadata rather 
     const injected = advice(g.snapshot(), {
       reason: 'Imported advice must not be shown.',
     });
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...g.snapshot(),
-      sources: [centerSource],
-      result: injected,
-      advice: injected,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...g.snapshot(),
+        sources: [centerSource],
+        result: injected,
+        advice: injected,
+      }),
+    );
     assertSourcesCleared(g);
     g.advance(40);
     for (const field of ['sources', 'result', 'advice'])
@@ -456,8 +457,7 @@ test('st-sources/help: current unlimited HOLD practice is distinct from legacy v
     );
     assert.doesNotMatch(ordinary.textContent, /unlimited-hold rules are not/);
     const snapshot = F.get('empty-hold').observation;
-    g.element('#st-snapshot').value = JSON.stringify(snapshot);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(snapshot));
     assert.equal(g.snapshot().rules, 'st-zero-v2');
     assert.match(
       g.element('#st-import-status').textContent,

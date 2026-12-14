@@ -56,8 +56,7 @@ test('pending L expiry / three-lock 45000-node no-timeout page semantics retain 
         });
       }
     };
-    g.element('#st-snapshot').value = JSON.stringify(packed());
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(packed()));
     g.advance(40);
     for (const piece of ['J', 'S', 'T']) {
       const w = workers.at(-1),
@@ -114,8 +113,7 @@ test('pending L expiry / three-lock 45000-node no-timeout native import retains 
       terminate() {}
     };
     const install = () => {
-      g.element('#st-snapshot').value = JSON.stringify(exportedAtExpiry);
-      g.click('#st-import');
+      g.dropStJSON(JSON.stringify(exportedAtExpiry));
       g.advance(40);
       const request = workers.at(-1).message;
       assert.equal(request.commitment, null);

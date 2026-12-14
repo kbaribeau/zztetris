@@ -30,7 +30,7 @@ The last selected play mode is saved locally as `stLabMode`; unknown or retired 
 - **Restart current board** restores the starting position, pose, hold, preview and coaching phase, including an imported origin. The configured Reset key (default R) instead starts a fresh random piece sequence from the starting board for ordinary modes and plain position imports; for coaching sessions and private practice packages, it restores the imported session and any supplied tape exactly. Both actions reset the footer totals and Undo history. Empty-board advice checks finite legal construction prefixes, then hands off only after an actual canonical clear and a freshly checked maintenance continuation. See [opening scope and limits](docs/st-opening.md).
 - **Pieces locked and cleared lines** share a neutral two-column footer attached below the board, separate from phase/resource badges. “Pieces locked” counts actual completed hard-drop placements, including non-clears and a terminal lock—not draws, previews, active pieces or HOLD swaps. “Lines cleared” remains the total actual rows cleared. Both grouped totals share a visible “since start” qualifier for fixtures and empty-board games or “since import” for imported positions/sessions/private practice, without inventing earlier history from an existing heap or imported coaching evidence. Undo restores both totals; Restart and mode changes reset them. Each polite accessible status includes its total and baseline. These session-only statistics are not exported or sent to the coach.
 - Snapshot export contains only visible state and optional observed bag evidence. Import accepts at most six preview pieces. Missing history remains unknown. Full Fumen/editor/redo tools remain available through the ordinary-practice link; the lab does not pretend those legacy controls operate its new state.
-- Rejected position/session imports show a persistent **Import rejected** alert between Snapshot JSON and the Import button, with the exact parser/validator message. The input and current game stay intact; edit the existing textarea and retry with the same Import action (no separate Edit JSON button). Editing retains the previous failure and marks it as not yet revalidated. Rejection opens the import section without moving keyboard focus, and a textual cue remains if it is collapsed. Repeated failures update the assertive alert; accepted-import warnings, successes and export notices use the ordinary polite status instead. No validation or import rules are relaxed.
+- Open **Position and session import / export** (collapsed by default), then drop one ST Lab link or JSON file into the dashed target, or use the file chooser. A rejected import shows the exact validator message without changing the game or moving focus. A non-readable link can be downloaded as JSON and dropped as a file. Exports are JSON downloads.
 - Diagnostics show checked lock horizon, node count, elapsed time, budget status and executable continuation. A geometric slot or heuristic score is not proof that its required piece will arrive or enter.
 
 ## Architecture and information contract
@@ -385,7 +385,7 @@ rejects the construction. T and Z are excluded from intermediate fillers.
 
 ## Private practice imports
 
-The existing JSON textbox and **Import position or session** button also accept
+The file chooser and drop target also accept
 `zztetris-st-practice` schema version 1. This player-only wrapper leaves
 `zztetris-st-session` version 1 unchanged:
 
@@ -648,7 +648,7 @@ for the exact matching, budget, commitment and evidence boundaries.
 
 ### Coaching-session download names
 
-`Export coaching session` requests a JSON download of the **current played session**; it does not replace the import textarea. The browser/user controls the final name and destination (including duplicate-file renaming). Optional top-level `suggestedFileName` on a visible snapshot, `zztetris-st-session`, or `zztetris-st-practice` supplies the default download name. A practice wrapper's name overrides its nested session name. Missing/invalid names use `st-lab-coaching-export.json`; names are bounded, stripped of path/control characters and given a `.json` suffix. Old imports remain supported with no schema-version change.
+`Export coaching session` requests a JSON download of the **current played session**. **Export visible snapshot** downloads only the visible position. The browser/user controls the final name and destination (including duplicate-file renaming). Optional top-level `suggestedFileName` on a visible snapshot, `zztetris-st-session`, or `zztetris-st-practice` supplies the default download name. A practice wrapper's name overrides its nested session name. Missing/invalid names use `st-lab-coaching-export.json`; names are bounded, stripped of path/control characters and given a `.json` suffix. Old imports remain supported with no schema-version change.
 
 The name is transport metadata, not a position, Worker input, source hash, or coaching certificate. It survives ordinary play, hold, Undo, Restart and exported-session reimport; selecting a fresh fixture/random start restores the default. Both exports still exclude private future pieces. A coaching export is always a public session, never the imported practice wrapper or stale textarea content.
 

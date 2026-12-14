@@ -206,11 +206,12 @@ test('real page retains the exact closure through refreshed preview and T balanc
     q = req();
     assert.equal(q.options.openingRepair, null);
     assert.ok(q.observation.board.every((r) => r === '..........'));
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...f.observation,
-      openingRepair: a.evidence.opening.repair,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...f.observation,
+        openingRepair: a.evidence.opening.repair,
+      }),
+    );
     q = req();
     assert.equal(q.options.openingRepair, null);
   }));

@@ -95,7 +95,7 @@ test('packet/build produces portable HTML, English fragment Fumen, PNG from SVG,
       ),
       false,
     );
-    assert.equal(d.querySelectorAll('button').length, 1);
+    assert.equal(d.querySelectorAll('a[draggable=true]').length, 1);
     const url = new URL(
       [...d.querySelectorAll('a')].find(
         (a) => a.textContent === 'Open English Fumen',
@@ -106,7 +106,9 @@ test('packet/build produces portable HTML, English fragment Fumen, PNG from SVG,
     assert(url.hash.startsWith('#?v115@'));
     assert(!html.includes('fumen.zui.jp'));
     const p = Practice.prepare(
-      JSON.parse(d.querySelector('[id="json-R1"]').value),
+      JSON.parse(
+        fs.readFileSync(path.join(out, 'R1/long-practice.json'), 'utf8'),
+      ),
     );
     assert.deepEqual(p.session.state, S.prepare(sample()).state);
     assert.equal(p.tail.length, 7);
@@ -125,41 +127,31 @@ test('packet/build produces portable HTML, English fragment Fumen, PNG from SVG,
     assert.equal(v.planContinuityRoundTrip, true);
     dom.window.close();
   }));
-test('packet/clipboard success, denial fallback and generated import work in actual Lab controller', async () => {
+test('packet/drag link imports the complete package through the actual Lab drop zone', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'st-packet-'));
   try {
     inputs(root);
     Packet.build(path.join(root, 'manifest.json'), path.join(root, 'out'));
     const html = fs.readFileSync(path.join(root, 'out/review.html'), 'utf8');
-    const dom = new JSDOM(html, { runScripts: 'dangerously' });
-    let copied;
-    Object.defineProperty(dom.window.navigator, 'clipboard', {
-      value: {
-        writeText: async (text) => {
-          copied = text;
-        },
-      },
-      configurable: true,
-    });
-    const d = dom.window.document;
-    d.querySelector('button').click();
-    await new Promise((r) => setImmediate(r));
+    const dom = new JSDOM(html);
+    const d = dom.window.document,
+      link = d.getElementById('import-R1');
+    assert.equal(link.draggable, true);
     assert.equal(
-      d.getElementById('status-R1').textContent.startsWith('Copied.'),
-      true,
+      d.querySelector('a[download]').getAttribute('href'),
+      'R1/long-practice.json',
     );
-    assert.equal(copied, d.getElementById('json-R1').value);
-    Object.defineProperty(dom.window.navigator, 'clipboard', {
-      value: {
-        writeText: async () => {
-          throw Error('denied');
-        },
-      },
-    });
-    d.querySelector('button').click();
-    await new Promise((r) => setImmediate(r));
-    assert(d.getElementById('json-R1').closest('details').open);
-    assert.match(d.getElementById('status-R1').textContent, /unavailable/);
+    assert.deepEqual(
+      JSON.parse(
+        Buffer.from(
+          new URL(link.href).hash.slice('#st-import='.length),
+          'base64url',
+        ),
+      ),
+      JSON.parse(
+        fs.readFileSync(path.join(root, 'out/R1/long-practice.json'), 'utf8'),
+      ),
+    );
     await withPage('st-lab.html', {}, (g) => {
       const requests = [];
       g.window.Worker = class {
@@ -168,8 +160,7 @@ test('packet/clipboard success, denial fallback and generated import work in act
         }
         terminate() {}
       };
-      g.element('#st-snapshot').value = copied;
-      g.click('#st-import');
+      assert.equal(g.dropStLink(link.href).defaultPrevented, true);
       assert.doesNotMatch(
         g.element('#st-import-status').textContent,
         /rejected/i,

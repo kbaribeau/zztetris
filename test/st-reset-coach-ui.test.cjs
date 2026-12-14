@@ -40,8 +40,7 @@ function workers(g) {
   return all;
 }
 function importText(g, value) {
-  g.element('#st-snapshot').value = JSON.stringify(value);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(value));
   assert.match(g.element('#st-import-status').textContent, /imported/i);
 }
 // Start with the fixture's literal current checkpoint.

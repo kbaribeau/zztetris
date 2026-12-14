@@ -230,8 +230,7 @@ test('pending L clear / actual page replay and serialized request keep target th
       }
       terminate() {}
     };
-    g.element('#st-snapshot').value = JSON.stringify(f.session);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(f.session));
     g.advance(40);
     for (const witness of f.witnesses.slice(0, 3))
       for (const action of witness) g.window.stLab.act(action);
@@ -256,8 +255,7 @@ test('pending L clear / actual page replay and serialized request keep target th
     const saved = g.window.stLab.exportSession();
     g.window.stLab.act('UNDO');
     g.advance(40);
-    g.element('#st-snapshot').value = JSON.stringify(saved);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(saved));
     g.advance(40);
     const imported = workers.at(-1).message;
     assert.deepEqual(

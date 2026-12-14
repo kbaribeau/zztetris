@@ -118,8 +118,9 @@ for (const gravity of [undefined, 'true', 'false'])
 test('st-lab/input: focus and modifiers cannot play; release and blur stop repeats', () =>
   withPage('st-lab.html', {}, (g) => {
     const before = g.snapshot();
+    g.element('#st-import-options').open = true;
     for (const selector of [
-      '#st-snapshot',
+      '#st-import-file',
       '#st-fixture',
       '#st-toggle',
       'nav button',
@@ -261,15 +262,14 @@ test('st-lab/settings: saved bindings, timing and conflicting advice key respect
 test('st-lab/import/export: finite visible state, valid unknown history, rejected malformed input is atomic', () =>
   withPage('st-lab.html', {}, (g) => {
     g.click('#st-export');
-    const exported = JSON.parse(g.element('#st-snapshot').value);
+    const exported = JSON.parse(g.downloads.at(-1).text);
     assert.equal(exported.queue.length, 6);
     assert.equal('future' in exported, false);
     assert.equal('seed' in exported, false);
     delete exported.bag;
     exported.queue = [];
     exported.hold = null;
-    g.element('#st-snapshot').value = JSON.stringify(exported);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(exported));
     assert.match(g.element('#st-import-status').textContent, /imported/);
     g.tap('Space');
     assert.equal(g.snapshot().active, null);
@@ -279,8 +279,7 @@ test('st-lab/import/export: finite visible state, valid unknown history, rejecte
       'insufficient-known-pieces',
     );
     const before = g.snapshot();
-    g.element('#st-snapshot').value = '{"board":[]}';
-    g.click('#st-import');
+    g.dropStJSON('{"board":[]}');
     assert.match(g.element('#st-import-status').textContent, /rejected/);
     assert.deepEqual(g.snapshot(), before);
   }));
@@ -388,8 +387,7 @@ test('st-lab/bag boundaries: display setting redraws only observed boundaries, n
     // An imported unknown frontier remains unknown, even with boundary display on.
     const unknown = { ...before };
     delete unknown.bag;
-    g.element('#st-snapshot').value = JSON.stringify(unknown);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(unknown));
     g.window.localStorage.setItem('bagBoundaries', 'true');
     g.window.stLab.render();
     assert.equal(g.snapshot().bag, undefined);
@@ -418,8 +416,7 @@ test('st-lab/import: longer preview rejected rather than using bag knowledge fro
     const before = g.snapshot(),
       input = json(before);
     input.queue.push('I');
-    g.element('#st-snapshot').value = JSON.stringify(input);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(input));
     assert.match(g.element('#st-import-status').textContent, /Only six/);
     assert.deepEqual(g.snapshot(), before);
   }));
@@ -502,8 +499,7 @@ test('st-lab/import: unique observed bag remainder supplies one known piece, con
       startPhase: 0,
     });
     assert.equal(B.forcedNext(input.bag), 'Z');
-    g.element('#st-snapshot').value = JSON.stringify(input);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(input));
     assert.deepEqual(g.snapshot().queue, ['Z']);
     assert.deepEqual(g.snapshot().bag, json(B.consume(input.bag, 'Z')));
     g.tap('Space');

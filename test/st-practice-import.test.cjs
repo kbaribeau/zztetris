@@ -64,8 +64,7 @@ function workers(g) {
 }
 function importText(g, value) {
   const text = typeof value === 'string' ? value : JSON.stringify(value);
-  g.element('#st-snapshot').value = text;
-  g.click('#st-import');
+  g.dropStJSON(text);
   return text;
 }
 function request(m) {
@@ -150,7 +149,6 @@ test('practice/page malformed and contradictory packages reject transactionally 
     for (const bad of [malformed, unsupported, nested, '{not json']) {
       const text = importText(g, bad);
       assert.match(g.element('#st-import-status').textContent, /rejected/i);
-      assert.equal(g.element('#st-snapshot').value, text);
       assert.deepEqual(g.snapshot(), before);
       assert.deepEqual(g.window.stLab.exportSession(), evidence);
       assert.deepEqual(clone(g.window.stLab.resources), resources);
@@ -295,7 +293,7 @@ test('practice/page normal exports omit private supply and ordinary session impo
     noPrivate(saved);
     assert.equal(saved.format, Session.FORMAT);
     g.click('#st-export');
-    const position = JSON.parse(g.element('#st-snapshot').value);
+    const position = JSON.parse(g.downloads.at(-1).text);
     assert.deepEqual(position, {
       ...packed.session.position,
       suggestedFileName: Session.DEFAULT_EXPORT_FILENAME,

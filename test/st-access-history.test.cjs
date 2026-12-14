@@ -142,8 +142,7 @@ test('real page retains phase across manual quad, undo and cosmetic inputs, but 
       g.advance(40);
       return workers.at(-1).message;
     };
-    g.element('#st-snapshot').value = JSON.stringify(F.quad.observation);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(F.quad.observation));
     let req = request();
     assert.equal(
       H.resolve(req.observation, req.options.patternHistory).anchorRow,
@@ -173,11 +172,12 @@ test('real page retains phase across manual quad, undo and cosmetic inputs, but 
       H.resolve(req.observation, req.options.patternHistory).anchorRow,
       38,
     );
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...req.observation,
-      patternHistory: req.options.patternHistory,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...req.observation,
+        patternHistory: req.options.patternHistory,
+      }),
+    );
     req = request();
     assert.equal(req.options.patternHistory, null);
     g.click('#st-reset');

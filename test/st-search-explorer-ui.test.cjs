@@ -117,8 +117,7 @@ test('st-explorer/cancellation: cancel, movement, same-revision imports and page
     g.click('#st-explore-capture');
     old = ws.at(-1);
     const session = g.window.stLab.exportSession();
-    g.element('#st-snapshot').value = JSON.stringify(session);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(session));
     assert.equal(old.terminated, true);
     old.respond(trace);
     assert.doesNotMatch(
@@ -307,10 +306,7 @@ test('st-explorer/completed capture is cleared by movement and same-revision imp
       assert.ok(g.element('#st-explore-events').children.length);
       if (action === 'move') g.window.stLab.act('R');
       else {
-        g.element('#st-snapshot').value = JSON.stringify(
-          g.window.stLab.exportSession(),
-        );
-        g.click('#st-import');
+        g.dropStJSON(JSON.stringify(g.window.stLab.exportSession()));
       }
       assert.equal(g.element('#st-explore-events').children.length, 0);
       assert.equal(g.element('#st-explore-start').children.length, 0);

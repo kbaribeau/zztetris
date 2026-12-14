@@ -194,11 +194,12 @@ test('opening foundation goal survives real page preview refresh/HOLD/Undo and r
     q = req();
     assert.equal(q.options.openingRepair, null);
     assert.ok(q.observation.board.every((r) => r === '..........'));
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...q.observation,
-      openingRepair: a.evidence.opening.repair,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...q.observation,
+        openingRepair: a.evidence.opening.repair,
+      }),
+    );
     q = req();
     assert.equal(q.options.openingRepair, null);
   }));

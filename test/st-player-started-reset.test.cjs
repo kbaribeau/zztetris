@@ -25,8 +25,7 @@ function trial(until = 24, { handoff = until >= 24 } = {}) {
 const facts = (x) => C.resolve(x.context, { position: x.position });
 const firstWitness = f.steps[0].actions.map((a) => a.action);
 function imported(g, value) {
-  g.element('#st-snapshot').value = JSON.stringify(value);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(value));
   assert.doesNotMatch(g.element('#st-import-status').textContent, /rejected/i);
 }
 

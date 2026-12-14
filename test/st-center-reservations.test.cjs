@@ -259,8 +259,7 @@ test('page lifecycle keeps the center-only obligation after a real double and fr
         });
       }
     };
-    g.element('#st-snapshot').value = JSON.stringify(snapshot);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(snapshot));
     g.advance(40);
     const a = plan();
     workers.at(-1).respond(a);
@@ -291,8 +290,7 @@ test('page lifecycle keeps the center-only obligation after a real double and fr
     for (const action of refreshed.witness) g.window.stLab.act(action);
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
-    g.element('#st-snapshot').value = JSON.stringify(savedObservation);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(savedObservation));
     g.advance(40);
     workers.at(-1).respond(request.commitment.advice);
     assert.notDeepEqual(
@@ -306,11 +304,12 @@ test('page lifecycle keeps the center-only obligation after a real double and fr
       null,
       'a different actual lock invalidates the center-only promise',
     );
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...savedObservation,
-      commitment: request.commitment,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...savedObservation,
+        commitment: request.commitment,
+      }),
+    );
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
     workers.at(-1).respond(request.commitment.advice);

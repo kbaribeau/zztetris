@@ -128,8 +128,7 @@ test('real page retains timely center preparation, then Undo restores it and imp
         });
       }
     };
-    g.element('#st-snapshot').value = JSON.stringify(c.origin);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(c.origin));
     g.advance(40);
     const req = workers.at(-1).message,
       advice = clone(c.advice);
@@ -152,8 +151,7 @@ test('real page retains timely center preparation, then Undo restores it and imp
     g.window.stLab.act('UNDO');
     g.advance(40);
     assert.ok(workers.at(-1).message.commitment);
-    g.element('#st-snapshot').value = JSON.stringify(f.after);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(f.after));
     g.advance(40);
     assert.equal(workers.at(-1).message.commitment, null);
   }));

@@ -25,8 +25,7 @@ function select(g, value) {
   g.element('#st-fixture').dispatchEvent(new g.window.Event('change'));
 }
 function importState(g, value) {
-  g.element('#st-snapshot').value = JSON.stringify(value);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(value));
 }
 function phase(g, value, label) {
   assert.equal(g.element('#st-phase-indicator').hidden, false);

@@ -19,8 +19,7 @@ const select = (g, value) => {
   g.element('#st-fixture').dispatchEvent(new g.window.Event('change'));
 };
 const importState = (g, state) => {
-  g.element('#st-snapshot').value = JSON.stringify(state);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(state));
   assert.match(g.element('#st-import-status').textContent, /Snapshot imported/);
 };
 function workers(g) {
@@ -163,7 +162,7 @@ test('current resource UI: compact context and current notch facts preserve prio
     select(g, 'marathon-rebuild');
     capture();
     g.click('#st-export');
-    g.click('#st-import');
+    g.dropStJSON(g.downloads.at(-1).text);
     capture();
     assert.equal(
       PATTERN_BASELINE.requestPatterns.length,
@@ -390,7 +389,7 @@ test('current resource UI: diagnostics stay outside snapshots and ignore stale o
     all.at(-1).respond(forged);
     assert.deepEqual(resources(g), held);
     g.click('#st-export');
-    const exported = JSON.parse(g.element('#st-snapshot').value);
+    const exported = JSON.parse(g.downloads.at(-1).text);
     assert.deepEqual(exported, {
       ...g.snapshot(),
       suggestedFileName: 'st-lab-coaching-export.json',
@@ -607,8 +606,7 @@ test('resource UI identifies the actual held S obligation, follows Hold, and cle
       openingPhase: false,
     });
     const practice = Practice.create(session, ['T', 'Z', 'J', 'O']);
-    g.element('#st-snapshot').value = JSON.stringify(practice);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(practice));
     const detail = () => g.element('#st-hanging-s-detail').textContent;
     const held = () => g.element('#h').getAttribute('aria-label');
     const act = (...actions) => actions.forEach((a) => g.window.stLab.act(a));

@@ -135,8 +135,7 @@ test('resource context: actual page sends only current authority through HOLD, l
     const session = clone(g.window.stLab.exportSession());
     g.tap('ShiftLeft');
     g.advance(40);
-    g.element('#st-snapshot').value = JSON.stringify(session);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(session));
     g.advance(40);
     assert.deepEqual(
       read().m.options.obligationContext,
@@ -145,8 +144,7 @@ test('resource context: actual page sends only current authority through HOLD, l
     const snapshot = g.snapshot();
     snapshot.obligationContext = initial.m.options.obligationContext;
     snapshot.extraZ = { status: 'available' };
-    g.element('#st-snapshot').value = JSON.stringify(snapshot);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(snapshot));
     g.advance(40);
     assert.equal(read().d.availability, 'unknown');
     assert.equal(read().d.extraZ.status, 'unknown');

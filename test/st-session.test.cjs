@@ -75,9 +75,7 @@ function worker(g) {
   return all;
 }
 function importText(g, x) {
-  g.element('#st-snapshot').value =
-    typeof x === 'string' ? x : JSON.stringify(x);
-  g.click('#st-import');
+  g.dropStJSON(typeof x === 'string' ? x : JSON.stringify(x));
 }
 function inputs(m) {
   const { id, type, ...rest } = m;
@@ -353,7 +351,7 @@ test('session/page round-trip preserves worker inputs, rejects atomically and ig
     g.advance(40);
     assert.deepEqual(inputs(ws.at(-1).message), inputs(before));
     g.click('#st-export');
-    const plain = JSON.parse(g.element('#st-snapshot').value);
+    const plain = JSON.parse(g.downloads.at(-1).text);
     assert.equal(plain.format, undefined);
     importText(g, plain);
     g.advance(40);

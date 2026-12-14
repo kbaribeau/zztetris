@@ -74,8 +74,7 @@ test('st-modes: import is a debugging tool, not a third preset; reset retains im
   withPage('st-lab.html', {}, (g) => {
     select(g, 'empty');
     const imported = F.get('direct-double').observation;
-    g.element('#st-snapshot').value = JSON.stringify(imported);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(imported));
     const origin = g.snapshot();
     assert.deepEqual(origin.board, imported.board);
     assert.equal(g.element('#st-fixture').value, '');

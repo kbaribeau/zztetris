@@ -6,8 +6,7 @@ const { withPage } = require('./support/page.cjs'),
   F = require('../st-fixtures'),
   Practice = require('../st-practice');
 function imported(g, state) {
-  g.element('#st-snapshot').value = JSON.stringify(state);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(state));
 }
 function totals(g, pieces, lines = 0, scope = 'since import') {
   const p = g.element('#st-pieces'),
@@ -113,7 +112,7 @@ test('piece counter: position/session imports, exports, rejection, restart and m
     g.window.stLab.act('HD');
     totals(g, 1, 4);
     g.click('#st-export');
-    const position = JSON.parse(g.element('#st-snapshot').value);
+    const position = JSON.parse(g.downloads.at(-1).text);
     assert.equal('lockCount' in position, false);
     g.click('#st-export-session');
     const session = JSON.parse(g.downloads.at(-1).text);

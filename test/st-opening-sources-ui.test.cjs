@@ -89,12 +89,13 @@ test('source opening UI: manual HOLD, exact input target, family, Undo, reset an
     assert.deepEqual(req.observation.board, initial.board);
     assert.deepEqual(req.options.openingSource, { pattern: null });
     for (const imported of [afterFirst, initial]) {
-      g.element('#st-snapshot').value = JSON.stringify({
-        ...imported,
-        openingSource: { pattern: family },
-        sourcePlan: again.evidence.opening.sourcePlan,
-      });
-      g.click('#st-import');
+      g.dropStJSON(
+        JSON.stringify({
+          ...imported,
+          openingSource: { pattern: family },
+          sourcePlan: again.evidence.opening.sourcePlan,
+        }),
+      );
       req = request();
       assert.equal(req.options.openingSource, null);
     }
@@ -352,11 +353,12 @@ test('second-bag source UI: real HOLD retention, revision-changing Undo, reset a
     req = request();
     assert.deepEqual(req.options.openingSource, { pattern: null });
     assert.ok(req.observation.board.every((row) => row === '..........'));
-    g.element('#st-snapshot').value = JSON.stringify({
-      ...root,
-      openingSource: a.evidence.opening.sourcePlan,
-    });
-    g.click('#st-import');
+    g.dropStJSON(
+      JSON.stringify({
+        ...root,
+        openingSource: a.evidence.opening.sourcePlan,
+      }),
+    );
     req = request();
     assert.equal(req.options.openingSource, null);
   }));

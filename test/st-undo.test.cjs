@@ -40,8 +40,7 @@ function request(g, all) {
   return all.at(-1).message;
 }
 function importState(g, s) {
-  g.element('#st-snapshot').value = JSON.stringify(s);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(s));
 }
 function advice(s) {
   const p = R.placements(s, { maxNodes: 8000 }).placements[0];
@@ -130,7 +129,7 @@ test('undo: private future tape survives bag boundaries without rerolling or lea
     for (const key of ['future', 'futureCursor', 'history', 'turnStart'])
       assert.equal(key in m.observation, false);
     g.click('#st-export');
-    assert.deepEqual(JSON.parse(g.element('#st-snapshot').value), {
+    assert.deepEqual(JSON.parse(g.downloads.at(-1).text), {
       ...g.snapshot(),
       suggestedFileName: 'st-lab-coaching-export.json',
     });

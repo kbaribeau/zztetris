@@ -29,8 +29,7 @@ function selectEmpty(g) {
   select.dispatchEvent(new g.window.Event('change'));
 }
 function install(g, saved) {
-  g.element('#st-snapshot').value = JSON.stringify(saved);
-  g.click('#st-import');
+  g.dropStJSON(JSON.stringify(saved));
   assert.doesNotMatch(g.element('#st-import-status').textContent, /rejected/i);
 }
 function workers(g) {
@@ -516,7 +515,7 @@ test('current lifecycle/page: retired Reset evidence never grants accounting thr
     assert.equal(g.window.stLab.resources.reset.progress, 0);
     const exported = clone(g.window.stLab.snapshot());
     g.click('#st-export');
-    assert.deepEqual(JSON.parse(g.element('#st-snapshot').value), {
+    assert.deepEqual(JSON.parse(g.downloads.at(-1).text), {
       ...exported,
       suggestedFileName: 'st-lab-coaching-export.json',
     });
@@ -540,8 +539,7 @@ test('current lifecycle/page: original 208-line example remains intact and expli
       position = require('../examples/st-stacking/kevin-208-lines-position.json'),
       before = clone(g.window.stLab.obligationContext);
     assert.deepEqual(position, original.position);
-    g.element('#st-snapshot').value = bytes.toString();
-    g.click('#st-import');
+    g.dropStJSON(bytes.toString());
     assert.match(
       g.element('#st-import-status').textContent,
       /legacy sessions/i,

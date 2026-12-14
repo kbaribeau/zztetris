@@ -408,8 +408,7 @@ test('covered repair / controller sends observed debt even with no retained advi
       terminate() {}
     };
     const { state, steps } = simple();
-    g.element('#st-snapshot').value = JSON.stringify(state);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(state));
     for (const action of steps[0].witness) g.window.stLab.act(action);
     g.advance(40);
     const request = all.at(-1).message,

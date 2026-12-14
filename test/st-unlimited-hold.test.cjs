@@ -152,8 +152,7 @@ test('st-hold/ui: legacy imports visibly migrate; button and keyboard swaps pres
   withPage('st-lab.html', {}, (g) => {
     const old = F.get('empty-hold').observation;
     old.canHold = false;
-    g.element('#st-snapshot').value = JSON.stringify(old);
-    g.click('#st-import');
+    g.dropStJSON(JSON.stringify(old));
     assert.match(g.element('#st-import-status').textContent, /migrated.*v2/);
     assert.equal(g.snapshot().rules, 'st-zero-v2');
     g.tap('ShiftLeft');
@@ -169,10 +168,7 @@ test('st-hold/ui: legacy imports visibly migrate; button and keyboard swaps pres
     assert.equal(back.streamCursor, h.streamCursor);
     assert.equal(g.element('#st-hold-state').textContent, 'Unlimited swaps');
     g.click('#st-export');
-    assert.equal(
-      JSON.parse(g.element('#st-snapshot').value).rules,
-      'st-zero-v2',
-    );
+    assert.equal(JSON.parse(g.downloads.at(-1).text).rules, 'st-zero-v2');
     g.click('#st-reset');
     assert.equal(g.snapshot().rules, 'st-zero-v2');
     assert.equal(g.snapshot().canHold, true);
