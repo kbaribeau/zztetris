@@ -2081,6 +2081,59 @@
       }
       return n;
     }
+    // A saved Center payment can outlive its branch in the beam. If the two
+    // prefixes differ only in one vertical Left I, try the exact scoring tail
+    // from the other branch on the saved board. This is a comparison only.
+    // Never substitute the other branch's board, entry proof or resource facts.
+    function leftIScoringTail(saved, fresh) {
+      const length = saved.path.length;
+      if (
+        !fresh.continuationChecked ||
+        fresh.path.length <= length ||
+        !cycleResources(saved.path).centerCompletions ||
+        resourceGoalPrefix(fresh.path, saved.path) !== length
+      )
+        return null;
+      const column = (event) => {
+        const x = event.cells[0][0];
+        return event.type === 'I' &&
+          !event.lines &&
+          x < 4 &&
+          event.cells.every(([col]) => col === x)
+          ? x
+          : null;
+      };
+      let changed = false;
+      for (let i = 0; i < length; i++) {
+        const a = saved.path[i],
+          b = fresh.path[i];
+        if (
+          JSON.stringify(a.event) === JSON.stringify(b.event) &&
+          JSON.stringify(a.witness) === JSON.stringify(b.witness)
+        )
+          continue;
+        const from = column(a.event),
+          to = column(b.event);
+        if (
+          changed ||
+          from === null ||
+          to === null ||
+          from === to ||
+          holdCount(a) !== holdCount(b)
+        )
+          return null;
+        changed = true;
+      }
+      const tail = fresh.path.slice(length);
+      return changed &&
+        tail.every(({ event }) => event.cells.every(([x]) => x >= 4)) &&
+        tail.some(
+          ({ event }) =>
+            event.type === 'T' && event.lines === 2 && event.spin === 'full',
+        )
+        ? tail
+        : null;
+    }
     function sameConstructionResult(expected, actual) {
       if (
         expected.rules !== actual.rules ||
@@ -6642,6 +6695,74 @@
               n.assessment.right.entry?.status !== 'unresolved-budget',
           );
           saved = orderContinuations(qualified)[0] ?? saved;
+          // Compare only after reproducing all scoring events from the
+          // original saved state under the same remaining search allowance.
+          if (saved === commitment && !qualified.length) {
+            const tail = leftIScoringTail(commitment, fresh);
+            if (tail) {
+              let reference = cloneNode(commitment);
+              for (const step of tail) {
+                if (
+                  now() >= deadline ||
+                  base.metrics.nodes + step.witness.length > limit
+                ) {
+                  reference = null;
+                  break;
+                }
+                base.metrics.nodes += step.witness.length;
+                const replay = R.replay(reference.state, step.witness);
+                if (
+                  !replay.valid ||
+                  replay.events.length !== 1 ||
+                  JSON.stringify(replay.events[0]) !==
+                    JSON.stringify(step.event)
+                ) {
+                  reference = null;
+                  break;
+                }
+                const p = {
+                  state: replay.state,
+                  event: replay.events[0],
+                  target: replay.events[0].target,
+                  witness: step.witness,
+                  hold: step.witness.includes('HOLD'),
+                  holdCount: holdCount(step),
+                  ...policyWitnesses(reference.state),
+                };
+                reference = candidateNode(p, reference, reference.rootIndex);
+                if (!reference) break;
+              }
+              if (
+                reference &&
+                reference.path.length === fresh.path.length &&
+                certifiedCavities(reference) &&
+                reference.assessment.maxHeight < 20 &&
+                reference.assessment.regionalSupport &&
+                coversResourceGoal(reference, commitment) &&
+                now() < deadline &&
+                base.metrics.nodes < limit
+              ) {
+                qualify([reference]);
+                if (
+                  reference.qualified &&
+                  reference.assessment.right.entry?.status !==
+                    'unresolved-budget' &&
+                  now() < deadline &&
+                  base.metrics.nodes < limit &&
+                  certifyContinuation(reference) &&
+                  now() < deadline &&
+                  base.metrics.nodes < limit
+                ) {
+                  saved = reference;
+                  base.metrics.leftIScoringComparison = {
+                    savedLocks: commitment.path.length,
+                    replayedLocks: tail.length,
+                    horizon: reference.path.length,
+                  };
+                }
+              }
+            }
+          }
         }
         if (
           fresh &&
