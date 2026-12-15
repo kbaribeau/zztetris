@@ -1179,6 +1179,31 @@
       }
       return keys;
     }
+    // A vertical I fills the open floor between three pairs of side cells.
+    // Check the actual rows, including the left wall.
+    function leftWellColumn(board, event) {
+      const x = event.cells[0][0];
+      if (
+        event.type !== 'I' ||
+        event.lines ||
+        x >= 4 ||
+        !event.cells.every(([col]) => col === x)
+      )
+        return null;
+      const y = Math.max(...event.cells.map(([, row]) => row));
+      if (
+        y < 2 ||
+        (y + 1 < board.length && board[y + 1][x] === '.') ||
+        board.slice(0, y + 1).some((r) => r[x] !== '.')
+      )
+        return null;
+      for (let j = y; j >= y - 2; j--) {
+        if ((x && board[j][x - 1] === '.') || board[j][x + 1] === '.')
+          return null;
+      }
+      return x;
+    }
+
     function leftRepairKeys(path) {
       let rows = Array.from({ length: 40 }, (_, y) => y);
       const keys = [];
@@ -5240,7 +5265,7 @@
         readAssessment,
       );
       const routed = tryContourRoutes();
-      if (routed) return routed;
+      if (routed) return compareWellPair(routed);
       // Save a fully checked one-lock cap before optional multi-lock preparation.
       // This is a backup, never an early return or authority to skip a saved goal.
       // Actual root enumeration establishes any competing executable cleanup I.
@@ -6029,6 +6054,210 @@
             )
             .map((p, i) => nodeFor(p, null, initial, i, readAssessment, true))
             .filter((n) => n && n.notchValid && n.cycleDebt === 0);
+      // Do not truncate the recorded lane. Only after its last admission can
+      // we tell whether using the held O and a J on Left actually bought a
+      // score, serviced a goal, or still relies on a hypothetical I fill.
+      function compareWellPair(saved) {
+        const { continuation: path, evidence: proof } = saved;
+        const ledger = options.obligationContext?.state;
+        const horizon = proof.knownPieceHorizon;
+        const left = (e) => e.cells.every(([x]) => x < 4);
+        const center = (e) => e.cells.every(([x]) => x >= 4 && x < 7);
+        if (
+          s.hold !== 'O' ||
+          !s.canHold ||
+          options.allowHold === false ||
+          options.openingPhase !== false ||
+          options.commitment ||
+          options.previous ||
+          options.constructionPrevious ||
+          options.disableConstruction ||
+          !ledger?.account?.allocationVerified ||
+          summary.reset?.status !== 'inactive' ||
+          summary.center?.debt?.length ||
+          rootResource.pendingCenter.length ||
+          initial.coveredRepair?.cells?.length ||
+          ledger.leftGoals?.length ||
+          ledger.dPending ||
+          preparation ||
+          preparationUnresolved ||
+          cleanupCommitment ||
+          !proof.contourRoute ||
+          proof.budgetExhausted ||
+          proof.searchIncomplete ||
+          proof.verifiedLocks !== path.length ||
+          horizon > maxDepth ||
+          horizon <= path.length ||
+          path[0].event.type !== 'O' ||
+          !path.some((p) => p.event.type === 'J') ||
+          !path.every(
+            ({ event: e, structuralEvidence: f }) =>
+              !e.lines &&
+              e.type !== 'I' &&
+              left(e) &&
+              f.allocation === 'left-filler',
+          )
+        )
+          return saved;
+
+        const well = proof.unresolvedObligations.find(
+          (o) =>
+            o.kind === 'left-surface' &&
+            o.status === 'known-piece-identity' &&
+            o.alternatives.length === 1 &&
+            o.alternatives[0] === 'I',
+        );
+        if (!well) return saved;
+        const h = saved.assessment.heights;
+        const columns = well.completions
+          .map((c) => c.cells[0][0])
+          .filter(
+            (x) =>
+              x < 4 && Math.min(x ? h[x - 1] : Infinity, h[x + 1]) - h[x] >= 3,
+          );
+        const spent = () =>
+          stopped ||
+          base.metrics.nodes >= searchLimit ||
+          now() >= searchDeadline;
+        if (!columns.length || spent()) return saved;
+
+        // Preserve distinct hold and payment choices, using only what remains
+        // of the same request. The well must be real on the alternative board.
+        const before = base.metrics.nodes;
+        const progress = (n) => n.path.filter((p) => center(p.event)).length;
+        const paid = (n) => n.path.some((p) => p.event.type === 'I');
+        function append(n, p) {
+          const e = p.event,
+            stage = progress(n);
+          if (e.lines || e.type === 'T') return null;
+          if (
+            e.type === 'I' &&
+            (paid(n) || !columns.includes(leftWellColumn(n.state.board, e)))
+          )
+            return null;
+          if (center(e) ? e.type !== 'OJ'[stage] : !left(e) || e.type === 'O')
+            return null;
+          // Still need the missing Center placements and one actual Left I.
+          const debt =
+            2 - stage - Number(center(e)) + Number(!paid(n) && e.type !== 'I');
+          if (n.path.length + 1 + debt > horizon) return null;
+          return candidateNode(p, n, n.rootIndex);
+        }
+        function search() {
+          let pool = root.placements
+            .map((p, i) =>
+              !holdCount(p) &&
+              !p.event.lines &&
+              !['T', 'I', 'O'].includes(p.event.type) &&
+              left(p.event)
+                ? candidateNode({ ...p }, null, i)
+                : null,
+            )
+            .filter(Boolean);
+          for (let depth = 1; pool.length && !spent(); depth++) {
+            const lane = qualify(pool)
+              .filter(
+                (n) =>
+                  n.qualified &&
+                  certifiedCavities(n) &&
+                  !n.coveredRepairDebt.length &&
+                  n.assessment.regionalSupport &&
+                  n.assessment.maxHeight < 20 &&
+                  n.assessment.right.entry?.status !== 'unresolved-budget',
+              )
+              .sort(compareConstruction);
+            const retained = new Set();
+            pool = [];
+            for (const n of lane) {
+              if (spent()) return null;
+              if (depth === horizon) {
+                if (
+                  cycleResources(n.path).centerCompletions !== 1 ||
+                  leftRepairKeys(n.path).length ||
+                  n.assessment.maxHeight > saved.assessment.maxHeight ||
+                  n.assessment.sealed > saved.assessment.sealed ||
+                  n.rank
+                    .slice(0, 3)
+                    .some((v, i) => v < proof.structuralRank[i]) ||
+                  n.rank[3] <= proof.structuralRank[3]
+                )
+                  continue;
+                const checked = options[contourRouteAdmission](
+                  describeNode(cloneNode(n), false),
+                  searchLimit,
+                  searchDeadline,
+                );
+                base.metrics.nodes =
+                  checked.metrics?.nodes ?? base.metrics.nodes;
+                if (spent()) return null;
+                const e = checked.evidence,
+                  r = e?.resourceObligations;
+                if (
+                  checked.target &&
+                  e.verifiedLocks === horizon &&
+                  e.cycleResources.iFillers === 1 &&
+                  e.gapAccess?.reachable &&
+                  e.channel?.openBelowStack &&
+                  e.endpointTEntry === 'reachable-if-T-available' &&
+                  !e.dependencyDebt &&
+                  !e.pendingLStage &&
+                  r?.status === 'checked' &&
+                  [
+                    'pendingCenter',
+                    'hangingS',
+                    'hangingL',
+                    'unclassifiedS',
+                    'unclassifiedL',
+                  ].every((k) => r[k]?.length === 0)
+                )
+                  return checked;
+                continue;
+              }
+              const key = [n.state.hold, progress(n), paid(n)].join(':');
+              if (!n.state.active || retained.has(key)) continue;
+              if (retained.size >= width) break;
+              retained.add(key);
+              const moves = enumerate(n.state, null, n.notches);
+              if (!moves.complete || stopped) return null;
+              for (const p of moves.placements) {
+                const child = append(n, p);
+                if (child) pool.push(child);
+              }
+            }
+          }
+          return null;
+        }
+
+        const alternative = search(),
+          incomplete = spent();
+        // Preserve the identity of the admitted object, including on interruption.
+        const chosen = (!incomplete && alternative) || saved;
+        const routes = saved.metrics.contourRoutes;
+        routes.selected = chosen === saved;
+        routes.wellPair = {
+          nodes: base.metrics.nodes - before,
+          incomplete,
+          selected: chosen !== saved,
+        };
+        chosen.metrics = {
+          ...chosen.metrics,
+          nodes: base.metrics.nodes,
+          accessNodes: base.metrics.accessNodes,
+          ...(base.metrics.searchStops
+            ? { searchStops: base.metrics.searchStops }
+            : {}),
+          depth: chosen.continuation.length,
+          completeDepth:
+            chosen === saved ? saved.metrics.completeDepth : horizon,
+          completedBeamDepth: saved.metrics.completedBeamDepth,
+          elapsedMs: Date.now() - started,
+          contourRoutes: routes,
+        };
+        chosen.evidence.budgetExhausted = chosen.evidence.searchIncomplete =
+          incomplete;
+        return chosen;
+      }
+
       // Recorded routes are a search lane, not a score bonus or admission waiver.
       // Half the remaining nodes/time stays available to the ordinary beam when
       // a lookup cannot be realized. Completed routes still pass every final check.
@@ -9501,8 +9730,6 @@
       let wellProof = null,
         wellBinding = null,
         wellColumn = null;
-      // Only a vertical I can fill the floor while all three pairs of
-      // side cells remain in place. Check the actual rows, including walls.
       function verticalLeft(route) {
         const first = route.continuation[0]?.event;
         if (first?.type !== 'I' || first.lines) return null;
@@ -9516,21 +9743,7 @@
       function paysLeftWell(route) {
         const x = verticalLeft(route);
         if (x === null || wellDepth(route, x) >= 3) return null;
-        const board = observe(raw).board;
-        const y = Math.max(
-          ...route.continuation[0].event.cells.map(([, row]) => row),
-        );
-        if (
-          y < 2 ||
-          (y + 1 < board.length && board[y + 1][x] === '.') ||
-          board.slice(0, y + 1).some((r) => r[x] !== '.')
-        )
-          return null;
-        for (let j = y; j >= y - 2; j--) {
-          if ((x && board[j][x - 1] === '.') || board[j][x + 1] === '.')
-            return null;
-        }
-        return x;
+        return leftWellColumn(observe(raw).board, route.continuation[0].event);
       }
       const admitMaintenance = (candidate) => {
         const checked = finalCheck(candidate);
