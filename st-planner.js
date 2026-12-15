@@ -13670,15 +13670,24 @@
           budgetTracker,
           maxNodes: limit,
         });
-        if (retained)
+        if (retained) {
+          const selected =
+            options.commitment?.advice === savedReset
+              ? Reset.chooseFinish(raw, retained, {
+                  ...options,
+                  maxNodes: Math.max(0, limit - budgetTracker.nodes),
+                })
+              : retained;
           return {
-            ...retained,
+            ...selected,
             metrics: {
-              ...retained.metrics,
-              nodes: budgetTracker.nodes,
+              ...selected.metrics,
+              nodes:
+                budgetTracker.nodes + (selected.metrics.spinFinishNodes || 0),
               revalidationNodes: budgetTracker.nodes,
             },
           };
+        }
       }
       {
         const reset = resetDispatch(raw, {

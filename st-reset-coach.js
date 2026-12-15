@@ -610,6 +610,143 @@
           })
         : base;
     }
+    // Only compare at a new worker decision. Continuing inputs and replaying
+    // the player's saved suffix must never replace an in-progress placement.
+    function chooseFinish(raw, retained, options) {
+      const { now, deadline, maxNodes } = options;
+      const [last] = retained.continuation;
+      const spawn = R.spawn('T');
+      if (
+        retained.evidence.resetSelection.status !== 'active' ||
+        retained.evidence.reset.progress !== 1 ||
+        retained.continuation.length !== 1 ||
+        !Q.qualifies(last.event) ||
+        last.event.spin !== 'none' ||
+        last.hold ||
+        raw.active?.type !== 'T' ||
+        raw.active.x !== spawn.x ||
+        raw.active.y !== spawn.y ||
+        raw.active.rotation !== spawn.rotation ||
+        raw.active.lastRotation ||
+        !raw.canHold ||
+        options.allowHold === false ||
+        (options.depth ?? 2) < 2 ||
+        !['L', 'J'].includes(raw.hold)
+      )
+        return retained;
+
+      const start = entry(raw, options),
+        r = start.resource;
+      // A pending Center or Left job takes precedence. Any other outstanding
+      // S/L partner must still be known and immediately playable on exit.
+      if (
+        !r?.hold ||
+        r.pendingCenter.length ||
+        r.hasUnclassified ||
+        r.hangingL.some((p) => p.id === r.hold.id) ||
+        start.summary.leftGoals?.length ||
+        start.summary.coveredRepair?.cells?.length
+      )
+        return retained;
+      const due = [...r.hangingS, ...r.hangingL];
+      if (due.some((p) => !p.known || p.id == null || p.id !== r.queue[1]?.id))
+        return retained;
+
+      let visited = 0,
+        best = null,
+        incomplete = false;
+      const bounds = () => ({ now, deadline, maxNodes: maxNodes - visited });
+      const spent = () => visited >= maxNodes || now() >= deadline;
+      function heldPlacements(state) {
+        if (spent()) return [];
+        // Both locks must spend exactly the held identity.
+        const held = R.move(state, 'HOLD');
+        visited++;
+        if (held === state || held.topOut || spent()) return [];
+        const moves = R.placements(held, { ...bounds(), allowHold: false });
+        visited += moves.visited;
+        if (!moves.complete) incomplete = true;
+        return moves.placements.map(({ event, witness, state }) => ({
+          event,
+          state,
+          witness: ['HOLD', ...witness],
+        }));
+      }
+      search: for (const setup of heldPlacements(raw)) {
+        if (incomplete || spent()) break;
+        const e = setup.event;
+        if (
+          e.type !== raw.hold ||
+          e.lines ||
+          e.cells.some(([x]) => x >= 4) ||
+          !A.newlyCovered(raw.board, setup.state.board, e).length
+        )
+          continue;
+        for (const t of heldPlacements(setup.state)) {
+          if (incomplete || spent()) break search;
+          if (!Q.qualifies(t.event) || t.event.spin === 'none') continue;
+          // A real rotation at this landing must need a corner from the
+          // setup. A moving hard drop cannot carry rotation evidence.
+          const inputs = t.witness.slice(0, -1);
+          if (inputs.length > maxNodes - visited) {
+            incomplete = true;
+            break search;
+          }
+          visited += inputs.length;
+          const turn = R.replay(setup.state, inputs);
+          if (!turn.valid || R.spin(raw.board, turn.state.active) !== 'none')
+            continue;
+          // Supply the actual T movement as the access witness for every
+          // new roofed cell. No generic filler or unseen piece is needed.
+          const accessProof = {
+            steps: [
+              { witnesses: [{ piece: 'T', witness: t.witness.slice(1) }] },
+            ],
+          };
+          const proof = checkEntry(
+            raw,
+            [setup, t],
+            { ...bounds(), accessProof },
+            start,
+          );
+          visited += proof.visited;
+          if (!proof.valid) {
+            if (proof.reason === 'reset-validation-budget' || !proof.reason) {
+              incomplete = true;
+              break search;
+            }
+            continue;
+          }
+          const exit = proof.node.resource;
+          if (
+            !proof.node.done ||
+            exit.hasUnclassified ||
+            exit.pendingCenter.length ||
+            exit.hangingS.length + exit.hangingL.length !== due.length ||
+            due.some((p) => p.id !== exit.active?.id) ||
+            !r.originalOutstanding.every((key) =>
+              exit.originalOutstanding.includes(key),
+            ) ||
+            proof.repair.outstandingCells.length
+          )
+            continue;
+          // No scoring bonus or arbitrary choice between different exits.
+          if (best) {
+            best = null;
+            break search;
+          }
+          best = proof;
+        }
+      }
+      const exhausted = incomplete || spent();
+      const choice = best && !exhausted ? advice(raw, best) : retained;
+      if (choice !== retained)
+        choice.reason = `Reset: place ${raw.hold} in Left, then spin the second T into its pocket without clearing.`;
+      choice.metrics = { ...choice.metrics, spinFinishNodes: visited };
+      choice.evidence.budgetExhausted = exhausted;
+      return choice;
+    }
+
     function retain(raw, previous, options = {}, action = null) {
       if (
         previous?.evidence?.strategy !== 'reset-coach' ||
@@ -671,6 +808,7 @@
       plan: (...args) =>
         R.withCoachNoClear(() => M.discloseAdvice(plan(...args))),
       check,
+      chooseFinish: (...args) => M.discloseAdvice(chooseFinish(...args)),
       retain: (...args) => M.discloseAdvice(retain(...args)),
       continuation: (...args) => M.discloseAdvice(continuation(...args)),
       consider: Q.consider,
