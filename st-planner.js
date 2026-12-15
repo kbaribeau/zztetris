@@ -6033,6 +6033,125 @@
       // Half the remaining nodes/time stays available to the ordinary beam when
       // a lookup cannot be realized. Completed routes still pass every final check.
       function tryContourRoutes() {
+        // A known Left contour can finish without spending the active cleanup
+        // I. A Center pair can also finish here without advancing that contour.
+        // Compare only if both real boards admit the same immediate Tetris.
+        function comparePaidPair(left, lane) {
+          if (
+            stopped ||
+            maxDepth < 3 ||
+            options.openingPhase !== false ||
+            options.previous ||
+            options.commitment ||
+            options.constructionPrevious ||
+            summary.reset?.status !== 'inactive' ||
+            initial.coveredRepair?.cells?.length ||
+            preparation ||
+            preparationUnresolved ||
+            cleanupCommitment ||
+            !s.hold ||
+            left.state.active?.type !== 'I' ||
+            left.coveredRepairDebt.length ||
+            leftRepairKeys(left.path).length ||
+            !left.path.every(
+              ({ event }) => !event.lines && event.cells.every(([x]) => x < 4),
+            )
+          )
+            return null;
+          const columns = S.geometry(left.state.board, {
+            notches: left.notches,
+          }).right.cycle.cleanupColumns;
+          if (!columns.length) return null;
+
+          const eligible = (n) =>
+            n &&
+            n.qualified &&
+            n.notchValid &&
+            !n.cycleDebt &&
+            certifiedCavities(n) &&
+            !n.coveredRepairDebt.length &&
+            n.assessment.maxHeight < 20 &&
+            n.assessment.regionalSupport &&
+            n.assessment.right.entry?.status !== 'unresolved-budget';
+          const pair = lane
+            .filter(
+              (n) =>
+                eligible(n) &&
+                n.path[0].event.type === left.path[0].event.type &&
+                holdCount(n.path[0]) === holdCount(left.path[0]) &&
+                n.state.active?.type === 'I' &&
+                n.state.streamCursor === left.state.streamCursor &&
+                n.state.queue.join('') === left.state.queue.join('') &&
+                n.path.every(
+                  ({ event }) =>
+                    !event.lines && event.cells.every(([x]) => x >= 4 && x < 7),
+                ) &&
+                S.CENTER_PAIRS[n.path[0].event.type] === n.path[1].event.type &&
+                centerGoalKeys(n.path).length === 1 &&
+                compareConstruction(n, left) < 0,
+            )
+            .sort(compareConstruction)[0];
+          if (!pair) return null;
+          const before = base.metrics.nodes;
+          function withQuad(n) {
+            if (
+              stopped ||
+              now() >= searchDeadline ||
+              base.metrics.nodes >= searchLimit
+            )
+              return null;
+            const moves = enumerate(n.state, null, n.notches);
+            if (!moves.complete || stopped) return null;
+            const landing = moves.placements.find(
+              (p) =>
+                !holdCount(p) &&
+                p.event.type === 'I' &&
+                p.event.lines === 4 &&
+                p.event.cells.every(([x]) => columns.includes(x)),
+            );
+            if (!landing) return null;
+            const child = candidateNode(landing, n, n.rootIndex);
+            if (!child) return null;
+            qualify([child]);
+            if (
+              stopped ||
+              !eligible(child) ||
+              now() >= searchDeadline ||
+              base.metrics.nodes >= searchLimit
+            )
+              return null;
+            const checked = options[contourRouteAdmission](
+              describeNode(cloneNode(child), false),
+              searchLimit,
+              searchDeadline,
+            );
+            base.metrics.nodes = checked.metrics?.nodes ?? base.metrics.nodes;
+            return checked.target &&
+              checked.continuation?.length === 3 &&
+              checked.evidence.resourceObligations?.status === 'checked' &&
+              now() < searchDeadline &&
+              base.metrics.nodes < searchLimit
+              ? { child, checked, landing }
+              : null;
+          }
+
+          const original = withQuad(left);
+          const other = original && withQuad(pair);
+          if (
+            !other ||
+            JSON.stringify(original.landing.event) !==
+              JSON.stringify(other.landing.event) ||
+            JSON.stringify(original.landing.witness) !==
+              JSON.stringify(other.landing.witness) ||
+            compareConstruction(other.child, original.child) >= 0
+          )
+            return null;
+          return {
+            suggestion: other.checked,
+            work: base.metrics.nodes - before,
+          };
+        }
+
         const routeMetrics = base.metrics.contourRoutes;
         if (
           initial.leftRoutes?.routes.length &&
@@ -6064,7 +6183,8 @@
           let lane = root.placements
               .map((p, i) => candidateNode({ ...p }, null, i))
               .filter((n) => n?.leftRoutes.length),
-            selected = null;
+            selected = null,
+            comparison = null;
           try {
             for (
               let depth = 1;
@@ -6135,6 +6255,10 @@
                   routeMetrics.certifiedFallback = true;
                   searchLimit = limit;
                   searchDeadline = priorDeadline;
+                  if (depth === 2) {
+                    const paid = comparePaidPair(n, lane);
+                    if (paid) comparison = { fallback: selected, ...paid };
+                  }
                   break;
                 }
               }
@@ -6194,6 +6318,18 @@
             stopped = priorStopped;
           }
           if (selected) {
+            // A deeper admitted contour supersedes the optional comparison.
+            if (comparison?.fallback === selected) {
+              selected = comparison.suggestion;
+              routeMetrics.selected = false;
+              routeMetrics.centerPairQuad = {
+                locks: 3,
+                nodes: comparison.work,
+              };
+              selected.metrics.depth = 3;
+              selected.metrics.completeDepth =
+                comparison.fallback.metrics.completeDepth;
+            }
             selected.metrics = {
               ...selected.metrics,
               nodes: base.metrics.nodes,
