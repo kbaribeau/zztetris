@@ -4375,15 +4375,9 @@
     }
 
     // An exact level-two Center is a construction state, not generic maintenance
-    // readiness. Admit only a checked one-lock return to the existing strict shape
-    // contract. Neither assess(), opening handoff nor the ordinary beam is widened.
-    function levelBaseReentry(
-      s,
-      initial,
-      base,
-      options,
-      readAssessment = assess,
-    ) {
+    // readiness. Require a checked one-lock return to the existing strict shape
+    // contract, even when retaining an already bound longer S/L continuation.
+    function levelBaseReentry(s, initial, base, options, readAssessment, raw) {
       if (
         options.disableConstruction ||
         options.constructionPrevious ||
@@ -4401,8 +4395,22 @@
         return null;
       // A saved one-lock re-entry remains a Center resource goal through movement
       // and HOLD. Other pending goals cannot be displaced by this shorter proof.
-      const saved = options.commitment;
-      if (saved && saved.advice?.continuation?.length !== 1) return null;
+      const saved = options.commitment,
+        path = saved?.advice?.continuation,
+        pair =
+          Array.isArray(path) &&
+          path.length > 1 &&
+          path.length <= 7 &&
+          saved.advice.evidence?.strategy === 'canonical-right-ST' &&
+          s.active?.type === 'S' &&
+          s.hold === 'L' &&
+          s.canHold &&
+          options.allowHold !== false &&
+          path[0]?.event?.type === 'S' &&
+          path[0].holdCount === 0 &&
+          path[1]?.event?.type === 'L' &&
+          path[1].holdCount === 1;
+      if (saved && path?.length !== 1 && !pair) return null;
       const now = options.now,
         deadline = options.deadline,
         limit = options.maxNodes ?? 45000;
@@ -4488,6 +4496,35 @@
       }
       metrics.candidateScanComplete =
         metrics.examined === root.placements.length;
+      if (pair) {
+        // The current S must independently qualify. Retain the entire goal or
+        // abstain; a shorter one-lock certificate would discard the suffix.
+        const stage = candidates.find(
+          (n) =>
+            n.path[0].structuralEvidence.allocation ===
+              'center-partner-preparation' &&
+            JSON.stringify(n.path[0].event) === JSON.stringify(path[0].event),
+        );
+        if (!stage || !metrics.candidateScanComplete) return unavailable();
+        // Bind to the six actual previews and replay literally. The projected
+        // planning state may already include a forced end-of-bag piece.
+        const checked = boundBaseAdvice(
+          observe(raw),
+          options,
+          base,
+          stage.notches,
+        );
+        if (!checked) {
+          const failed = unavailable();
+          if (base.metrics.nodes >= limit || now() >= deadline)
+            failed.status = 'budget-exhausted';
+          failed.reason =
+            'Could not verify the entire saved Center continuation from this level-two base.';
+          return failed;
+        }
+        metrics.selected = true;
+        return checked;
+      }
       let best = candidates.sort(compareConstruction)[0];
       if (saved) {
         const committed = committedNode(
@@ -4567,17 +4604,16 @@
         },
       };
     }
-    // Only a column-coverage shortfall may use an exact bound repair certificate.
-    // The public request does not authenticate the preceding clear; retain all
-    // regional-height and channel requirements and never start fresh search here.
-    function retainBaseRepair(s, options) {
+    // Only the independently checked level return above can supply the
+    // post-S notches. Other sparse bases retain the normal height threshold.
+    function retainBaseRepair(s, options, postS) {
       try {
         const saved = options.commitment,
           initial = assess(s.board);
         if (
           initial.maintenanceScope ||
           initial.left.height < 2 ||
-          initial.center.height < 3 ||
+          (!postS && initial.center.height < 3) ||
           !initial.channel.openBelowStack ||
           (options.maxNodes ?? 45000) <= 0 ||
           options.now() >= options.deadline ||
@@ -4609,6 +4645,25 @@
               !assess(replay.state.board).regionalSupport
             )
               return false;
+            if (postS) {
+              if (
+                step.witness.filter((a) => a === 'HOLD').length !==
+                  step.holdCount ||
+                JSON.stringify(step.target) !==
+                  JSON.stringify(step.event.target)
+              )
+                return false;
+              if (step === path[1]) {
+                const p = { event: replay.events[0], state: replay.state };
+                if (
+                  S.transition(current, p, undefined, { notches: postS })
+                    .allocation !== 'center-completion' ||
+                  A.newlyCovered(current.board, p.state.board, p.event, postS)
+                    .length
+                )
+                  return false;
+              }
+            }
             current = replay.state;
           }
           const endpoint = ordinaryResourceCheck(s, path, options);
@@ -4673,6 +4728,42 @@
       } catch {
         return null;
       }
+    }
+    function boundBaseAdvice(s, options, base, postS = null) {
+      const tracker = { nodes: 0 },
+        repair = retainBaseRepair(
+          s,
+          {
+            ...options,
+            budgetTracker: tracker,
+            maxNodes: Math.max(
+              0,
+              (options.maxNodes ?? 45000) - base.metrics.nodes,
+            ),
+          },
+          postS,
+        );
+      base.metrics.nodes += tracker.nodes;
+      base.metrics.retainedBaseRepairNodes = tracker.nodes;
+      if (repair)
+        return {
+          ...repair,
+          metrics: {
+            ...base.metrics,
+            // Only these counters are refreshed by ordinary revalidation.
+            revalidationNodes: repair.metrics.revalidationNodes,
+            gapAccessNodes: repair.metrics.gapAccessNodes,
+            certifiedHorizon: repair.continuation.length,
+            nodes: base.metrics.nodes,
+            retainedBaseRepairNodes: tracker.nodes,
+          },
+          evidence: {
+            ...base.evidence,
+            ...repair.evidence,
+            resetSelection: base.evidence.resetSelection,
+          },
+        };
+      return null;
     }
     function planCore(raw, options = {}) {
       let trace = options.searchTrace;
@@ -4942,6 +5033,7 @@
         base,
         { ...options, now, deadline },
         readAssessment,
+        raw,
       );
       if (reentry) {
         reentry.evidence = {
@@ -5005,39 +5097,12 @@
             : 'No complete recovery was certified within the available search budget; a route may still exist.',
         };
       if (!initial.maintenanceScope) {
-        const tracker = { nodes: 0 },
-          repair = retainBaseRepair(s, {
-            ...options,
-            now,
-            deadline,
-            budgetTracker: tracker,
-            maxNodes: Math.max(
-              0,
-              (options.maxNodes ?? 45000) - base.metrics.nodes,
-            ),
-          });
-        base.metrics.nodes += tracker.nodes;
-        base.metrics.retainedBaseRepairNodes = tracker.nodes;
+        const repair = boundBaseAdvice(s, { ...options, now, deadline }, base);
         base.metrics.elapsedMs = Date.now() - started;
-        if (repair)
-          return {
-            ...repair,
-            metrics: {
-              ...base.metrics,
-              // Only these counters are refreshed by ordinary revalidation.
-              revalidationNodes: repair.metrics.revalidationNodes,
-              gapAccessNodes: repair.metrics.gapAccessNodes,
-              certifiedHorizon: repair.continuation.length,
-              nodes: base.metrics.nodes,
-              retainedBaseRepairNodes: tracker.nodes,
-              elapsedMs: Date.now() - started,
-            },
-            evidence: {
-              ...base.evidence,
-              ...repair.evidence,
-              resetSelection: base.evidence.resetSelection,
-            },
-          };
+        if (repair) {
+          repair.metrics.elapsedMs = base.metrics.elapsedMs;
+          return repair;
+        }
       }
       if (!initial.maintenanceScope)
         return {

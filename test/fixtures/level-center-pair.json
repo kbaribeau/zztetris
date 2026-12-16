@@ -1,0 +1,413 @@
+{
+  "observation": {
+    "rules": "st-zero-v2",
+    "board": [
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..........",
+      "..OO......",
+      "JJOOLLL...",
+      "JOOILSS..."
+    ],
+    "active": {
+      "type": "S",
+      "x": 3,
+      "y": 17,
+      "rotation": 0,
+      "lastRotation": null
+    },
+    "hold": "L",
+    "canHold": true,
+    "queue": ["J", "T", "S", "O", "Z", "I"],
+    "revision": 905,
+    "streamCursor": 126,
+    "topOut": false,
+    "bag": {
+      "remaining": [4],
+      "observedCount": 132,
+      "provenance": "known-phase"
+    }
+  },
+  "options": {
+    "depth": null,
+    "width": 8,
+    "maxNodes": 90000,
+    "timeMs": 5000,
+    "obligationContext": {
+      "schemaVersion": 1,
+      "status": "available",
+      "reason": null,
+      "inventory": {
+        "schemaVersion": 1,
+        "status": "available",
+        "originKnown": true,
+        "nextId": 133,
+        "streamCursor": 126,
+        "active": {
+          "id": 126,
+          "type": "S",
+          "observedOrder": 125,
+          "bag": 17
+        },
+        "hold": {
+          "id": 124,
+          "type": "L",
+          "observedOrder": 123,
+          "bag": 17
+        },
+        "queue": [
+          {
+            "id": 127,
+            "type": "J",
+            "observedOrder": 126,
+            "bag": 18
+          },
+          {
+            "id": 128,
+            "type": "T",
+            "observedOrder": 127,
+            "bag": 18
+          },
+          {
+            "id": 129,
+            "type": "S",
+            "observedOrder": 128,
+            "bag": 18
+          },
+          {
+            "id": 130,
+            "type": "O",
+            "observedOrder": 129,
+            "bag": 18
+          },
+          {
+            "id": 131,
+            "type": "Z",
+            "observedOrder": 130,
+            "bag": 18
+          },
+          {
+            "id": 132,
+            "type": "I",
+            "observedOrder": 131,
+            "bag": 18
+          }
+        ],
+        "frontier": {
+          "bag": 18,
+          "seenMask": 123
+        },
+        "knowledge": {
+          "remaining": [4],
+          "observedCount": 132,
+          "provenance": "known-phase"
+        }
+      },
+      "state": {
+        "schemaVersion": 2,
+        "availability": "known",
+        "center": {
+          "pending": [],
+          "debt": []
+        },
+        "sl": {
+          "schemaVersion": 1,
+          "status": "known",
+          "foundationOpen": false,
+          "firstBagReview": "reviewed",
+          "handoff": true,
+          "residuals": [],
+          "uncertainty": {
+            "S": [0, 0, 0, 0],
+            "L": [0]
+          }
+        },
+        "account": {
+          "schemaVersion": 1,
+          "known": true,
+          "firstTsd": true,
+          "allocationVerified": true,
+          "mandatoryZ": false,
+          "thirdTWindow": false,
+          "qualityCandidate": false,
+          "opening": null,
+          "profile": {
+            "violation": false,
+            "departure": false,
+            "before": null,
+            "capEstablished": true
+          },
+          "z": {
+            "remaining": 0,
+            "uncredited": "none"
+          },
+          "reset": {
+            "status": "inactive"
+          }
+        },
+        "safety": {
+          "notches": {
+            "version": 2,
+            "status": "established",
+            "anchorRow": 37,
+            "blockedRows": [],
+            "source": "witnessed-floor-Z-cap"
+          },
+          "coveredCells": []
+        },
+        "dPending": false,
+        "leftGoals": []
+      },
+      "boundary": {
+        "firstBagLocks": 7,
+        "sourcePatternSeen": true
+      }
+    },
+    "patternHistory": {
+      "version": 2,
+      "status": "established",
+      "anchorRow": 37,
+      "blockedRows": [],
+      "source": "witnessed-floor-Z-cap"
+    },
+    "openingPhase": false,
+    "openingSource": null,
+    "openingClear": null,
+    "openingRepair": null
+  },
+  "advice": {
+    "revision": 905,
+    "target": {
+      "type": "S",
+      "x": 4,
+      "y": 35,
+      "rotation": 0
+    },
+    "hold": false,
+    "holdCount": 0,
+    "witness": ["R", "HD"],
+    "context": "[\"st-zero-v2\",[\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..OO......\",\"JJOOLLL...\",\"JOOILSS...\"],\"L\",true,[\"J\",\"T\",\"S\",\"O\",\"Z\",\"I\"],{\"remaining\":[4],\"observedCount\":132,\"provenance\":\"known-phase\"},\"S\"]",
+    "status": "recommended-with-verified-prefix",
+    "recommendation": {
+      "kind": "supported",
+      "hazards": [],
+      "claim": "A checked finite continuation, not a guarantee of continued survival."
+    },
+    "continuation": [
+      {
+        "target": {
+          "type": "S",
+          "x": 4,
+          "y": 35,
+          "rotation": 0
+        },
+        "hold": false,
+        "holdCount": 0,
+        "witness": ["R", "HD"],
+        "event": {
+          "type": "S",
+          "target": {
+            "type": "S",
+            "x": 4,
+            "y": 35,
+            "rotation": 0
+          },
+          "cells": [
+            [5, 36],
+            [6, 36],
+            [4, 37],
+            [5, 37]
+          ],
+          "lines": 0,
+          "clearedRows": [],
+          "spin": "none",
+          "topOut": false
+        },
+        "resultContext": "[\"st-zero-v2\",[\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\".....SS...\",\"..OOSS....\",\"JJOOLLL...\",\"JOOILSS...\"],\"L\",true,[\"T\",\"S\",\"O\",\"Z\",\"I\",\"L\"],{\"remaining\":[0],\"observedCount\":133,\"provenance\":\"known-phase\"},\"J\"]",
+        "structuralEvidence": {
+          "allocation": "center-partner-preparation",
+          "centerReservation": {
+            "debt": [],
+            "completed": []
+          },
+          "cycleViolations": [],
+          "regions": ["center"],
+          "crossRegion": false
+        }
+      },
+      {
+        "target": {
+          "type": "L",
+          "x": 4,
+          "y": 33,
+          "rotation": 2
+        },
+        "hold": true,
+        "holdCount": 1,
+        "witness": ["HOLD", "R", "R180", "HD"],
+        "event": {
+          "type": "L",
+          "target": {
+            "type": "L",
+            "x": 4,
+            "y": 33,
+            "rotation": 2
+          },
+          "cells": [
+            [4, 35],
+            [5, 35],
+            [6, 35],
+            [4, 36]
+          ],
+          "lines": 0,
+          "clearedRows": [],
+          "spin": "none",
+          "topOut": false
+        },
+        "resultContext": "[\"st-zero-v2\",[\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"....LLL...\",\"....LSS...\",\"..OOSS....\",\"JJOOLLL...\",\"JOOILSS...\"],\"J\",true,[\"S\",\"O\",\"Z\",\"I\",\"L\"],{\"remaining\":[0],\"observedCount\":133,\"provenance\":\"known-phase\"},\"T\"]",
+        "structuralEvidence": {
+          "allocation": "center-completion",
+          "centerReservation": {
+            "debt": [],
+            "completed": [
+              {
+                "piece": "L",
+                "cells": [
+                  [4, 35],
+                  [5, 35],
+                  [6, 35],
+                  [4, 36]
+                ]
+              }
+            ]
+          },
+          "cycleViolations": [],
+          "regions": ["center"],
+          "crossRegion": false
+        }
+      },
+      {
+        "target": {
+          "type": "J",
+          "x": 2,
+          "y": 33,
+          "rotation": 3
+        },
+        "hold": true,
+        "holdCount": 1,
+        "witness": ["HOLD", "L", "CCW", "HD"],
+        "event": {
+          "type": "J",
+          "target": {
+            "type": "J",
+            "x": 2,
+            "y": 33,
+            "rotation": 3
+          },
+          "cells": [
+            [3, 34],
+            [3, 35],
+            [2, 36],
+            [3, 36]
+          ],
+          "lines": 0,
+          "clearedRows": [],
+          "spin": "none",
+          "topOut": false
+        },
+        "resultContext": "[\"st-zero-v2\",[\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"...J......\",\"...JLLL...\",\"..JJLSS...\",\"..OOSS....\",\"JJOOLLL...\",\"JOOILSS...\"],\"T\",true,[\"O\",\"Z\",\"I\",\"L\"],{\"remaining\":[0],\"observedCount\":133,\"provenance\":\"known-phase\"},\"S\"]",
+        "structuralEvidence": {
+          "allocation": "left-filler",
+          "centerReservation": {
+            "debt": [],
+            "completed": []
+          },
+          "cycleViolations": [],
+          "regions": ["left"],
+          "crossRegion": false
+        }
+      },
+      {
+        "target": {
+          "type": "S",
+          "x": 3,
+          "y": 31,
+          "rotation": 3
+        },
+        "hold": false,
+        "holdCount": 0,
+        "witness": ["CCW", "HD"],
+        "event": {
+          "type": "S",
+          "target": {
+            "type": "S",
+            "x": 3,
+            "y": 31,
+            "rotation": 3
+          },
+          "cells": [
+            [3, 32],
+            [3, 33],
+            [4, 33],
+            [4, 34]
+          ],
+          "lines": 0,
+          "clearedRows": [],
+          "spin": "none",
+          "topOut": false
+        },
+        "resultContext": "[\"st-zero-v2\",[\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"..........\",\"...S......\",\"...SS.....\",\"...JS.....\",\"...JLLL...\",\"..JJLSS...\",\"..OOSS....\",\"JJOOLLL...\",\"JOOILSS...\"],\"T\",true,[\"Z\",\"I\",\"L\"],{\"remaining\":[0],\"observedCount\":133,\"provenance\":\"known-phase\"},\"O\"]",
+        "structuralEvidence": {
+          "allocation": "unrecognized-role",
+          "centerReservation": {
+            "debt": [],
+            "completed": []
+          },
+          "cycleViolations": [],
+          "regions": ["left", "center"],
+          "crossRegion": true
+        }
+      }
+    ],
+    "evidence": {
+      "strategy": "canonical-right-ST",
+      "resourceObligations": {
+        "binding": "[{\"account\":{\"allocationVerified\":true,\"firstTsd\":true,\"known\":true,\"mandatoryZ\":false,\"opening\":null,\"profile\":{\"before\":null,\"capEstablished\":true,\"departure\":false,\"violation\":false},\"qualityCandidate\":false,\"reset\":{\"status\":\"inactive\"},\"schemaVersion\":1,\"thirdTWindow\":false,\"z\":{\"remaining\":0,\"uncredited\":\"none\"}},\"availability\":\"known\",\"center\":{\"debt\":[],\"pending\":[]},\"dPending\":false,\"safety\":{\"coveredCells\":[],\"notches\":{\"anchorRow\":37,\"blockedRows\":[],\"source\":\"witnessed-floor-Z-cap\",\"status\":\"established\",\"version\":2}},\"schemaVersion\":2,\"sl\":{\"firstBagReview\":\"reviewed\",\"foundationOpen\":false,\"handoff\":true,\"residuals\":[],\"schemaVersion\":1,\"status\":\"known\",\"uncertainty\":{\"L\":[0],\"S\":[0,0,0,0]}}},{\"active\":{\"bag\":17,\"id\":126,\"observedOrder\":125,\"type\":\"S\"},\"frontier\":{\"bag\":18,\"seenMask\":123},\"hold\":{\"bag\":17,\"id\":124,\"observedOrder\":123,\"type\":\"L\"},\"knowledge\":{\"remaining\":[4]},\"nextObservedId\":133,\"nextSyntheticId\":-1,\"originKnown\":true,\"queue\":[{\"bag\":18,\"id\":127,\"observedOrder\":126,\"type\":\"J\"},{\"bag\":18,\"id\":128,\"observedOrder\":127,\"type\":\"T\"},{\"bag\":18,\"id\":129,\"observedOrder\":128,\"type\":\"S\"},{\"bag\":18,\"id\":130,\"observedOrder\":129,\"type\":\"O\"},{\"bag\":18,\"id\":131,\"observedOrder\":130,\"type\":\"Z\"},{\"bag\":18,\"id\":132,\"observedOrder\":131,\"type\":\"I\"}],\"streamCursor\":126},{\"firstBagLocks\":7,\"sourcePatternSeen\":true}]"
+      }
+    }
+  }
+}
