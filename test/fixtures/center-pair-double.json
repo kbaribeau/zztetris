@@ -1,0 +1,428 @@
+{
+  "paired": {
+    "origin": "Published Midgame, native seed 179704044 before lock 78. Public pieces and current ledger only.",
+    "observation": {
+      "rules": "st-zero-v2",
+      "board": [
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        ".J........",
+        ".J........",
+        "JJSS......",
+        "JSSILOO...",
+        "JJJILOO...",
+        "IOOILL....",
+        "IOOILLL...",
+        "IJJJLSS...",
+        "OOOOLSS.Z."
+      ],
+      "active": {
+        "type": "T",
+        "x": 3,
+        "y": 17,
+        "rotation": 0,
+        "lastRotation": null
+      },
+      "hold": "L",
+      "canHold": true,
+      "queue": ["O", "J", "Z", "S", "I", "T"],
+      "revision": 592,
+      "streamCursor": 79,
+      "topOut": false,
+      "bag": {
+        "remaining": [95],
+        "observedCount": 85,
+        "provenance": "known-phase"
+      }
+    },
+    "options": {
+      "depth": null,
+      "maxNodes": 90000,
+      "timeMs": 5000,
+      "width": 8,
+      "obligationContext": {
+        "schemaVersion": 1,
+        "status": "available",
+        "reason": null,
+        "inventory": {
+          "schemaVersion": 1,
+          "status": "available",
+          "originKnown": true,
+          "nextId": 86,
+          "streamCursor": 79,
+          "active": {
+            "id": 79,
+            "type": "T",
+            "observedOrder": 78,
+            "bag": 11
+          },
+          "hold": {
+            "id": 78,
+            "type": "L",
+            "observedOrder": 77,
+            "bag": 11
+          },
+          "queue": [
+            {
+              "id": 80,
+              "type": "O",
+              "observedOrder": 79,
+              "bag": 11
+            },
+            {
+              "id": 81,
+              "type": "J",
+              "observedOrder": 80,
+              "bag": 11
+            },
+            {
+              "id": 82,
+              "type": "Z",
+              "observedOrder": 81,
+              "bag": 11
+            },
+            {
+              "id": 83,
+              "type": "S",
+              "observedOrder": 82,
+              "bag": 11
+            },
+            {
+              "id": 84,
+              "type": "I",
+              "observedOrder": 83,
+              "bag": 11
+            },
+            {
+              "id": 85,
+              "type": "T",
+              "observedOrder": 84,
+              "bag": 12
+            }
+          ],
+          "frontier": {
+            "bag": 12,
+            "seenMask": 32
+          },
+          "knowledge": {
+            "remaining": [95],
+            "observedCount": 85,
+            "provenance": "known-phase"
+          }
+        },
+        "state": {
+          "schemaVersion": 2,
+          "availability": "known",
+          "center": {
+            "pending": [],
+            "debt": []
+          },
+          "sl": {
+            "schemaVersion": 1,
+            "status": "known",
+            "foundationOpen": false,
+            "firstBagReview": "reviewed",
+            "handoff": true,
+            "residuals": [],
+            "uncertainty": {
+              "S": [0, 0, 0, 0],
+              "L": [0]
+            }
+          },
+          "account": {
+            "schemaVersion": 1,
+            "known": true,
+            "firstTsd": true,
+            "allocationVerified": true,
+            "mandatoryZ": false,
+            "thirdTWindow": false,
+            "qualityCandidate": false,
+            "opening": null,
+            "profile": {
+              "violation": false,
+              "departure": false,
+              "before": null,
+              "capEstablished": true
+            },
+            "z": {
+              "remaining": 0,
+              "uncredited": "none"
+            },
+            "reset": {
+              "status": "inactive"
+            }
+          },
+          "safety": {
+            "notches": {
+              "version": 2,
+              "status": "established",
+              "anchorRow": 36,
+              "blockedRows": [],
+              "source": "recognized-next-Z-cap"
+            },
+            "coveredCells": []
+          },
+          "dPending": false,
+          "leftGoals": []
+        },
+        "boundary": {
+          "firstBagLocks": 7,
+          "sourcePatternSeen": true
+        }
+      },
+      "patternHistory": {
+        "version": 2,
+        "status": "established",
+        "anchorRow": 36,
+        "blockedRows": [],
+        "source": "recognized-next-Z-cap"
+      },
+      "openingPhase": false,
+      "openingSource": null,
+      "openingClear": null,
+      "openingRepair": null
+    }
+  },
+  "guard": {
+    "origin": "Published Midgame, native seed 3559013541 before lock 106. Public pieces and current ledger only.",
+    "observation": {
+      "rules": "st-zero-v2",
+      "board": [
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "..........",
+        "....LOO...",
+        ".S..LOO...",
+        ".SS.LL....",
+        ".SS.JJJ...",
+        ".SS.OOJ...",
+        "IJS.OO....",
+        "IJJJLOO...",
+        "ISLLLOO...",
+        "IIJJLSS.Z.",
+        "JJJIOOJ.Z.",
+        "OOJILSS.Z.",
+        "LOOILSS.Z.",
+        "JJJILSS.Z."
+      ],
+      "active": {
+        "type": "T",
+        "x": 3,
+        "y": 17,
+        "rotation": 0,
+        "lastRotation": null
+      },
+      "hold": "L",
+      "canHold": true,
+      "queue": ["O", "Z", "S", "I", "J", "O"],
+      "revision": 903,
+      "streamCursor": 107,
+      "topOut": false,
+      "bag": {
+        "remaining": [119],
+        "observedCount": 113,
+        "provenance": "known-phase"
+      }
+    },
+    "options": {
+      "depth": null,
+      "maxNodes": 90000,
+      "timeMs": 5000,
+      "width": 8,
+      "obligationContext": {
+        "schemaVersion": 1,
+        "status": "available",
+        "reason": null,
+        "inventory": {
+          "schemaVersion": 1,
+          "status": "available",
+          "originKnown": true,
+          "nextId": 114,
+          "streamCursor": 107,
+          "active": {
+            "id": 107,
+            "type": "T",
+            "observedOrder": 106,
+            "bag": 15
+          },
+          "hold": {
+            "id": 106,
+            "type": "L",
+            "observedOrder": 105,
+            "bag": 15
+          },
+          "queue": [
+            {
+              "id": 108,
+              "type": "O",
+              "observedOrder": 107,
+              "bag": 15
+            },
+            {
+              "id": 109,
+              "type": "Z",
+              "observedOrder": 108,
+              "bag": 15
+            },
+            {
+              "id": 110,
+              "type": "S",
+              "observedOrder": 109,
+              "bag": 15
+            },
+            {
+              "id": 111,
+              "type": "I",
+              "observedOrder": 110,
+              "bag": 15
+            },
+            {
+              "id": 112,
+              "type": "J",
+              "observedOrder": 111,
+              "bag": 15
+            },
+            {
+              "id": 113,
+              "type": "O",
+              "observedOrder": 112,
+              "bag": 16
+            }
+          ],
+          "frontier": {
+            "bag": 16,
+            "seenMask": 8
+          },
+          "knowledge": {
+            "remaining": [119],
+            "observedCount": 113,
+            "provenance": "known-phase"
+          }
+        },
+        "state": {
+          "schemaVersion": 2,
+          "availability": "known",
+          "center": {
+            "pending": [],
+            "debt": []
+          },
+          "sl": {
+            "schemaVersion": 1,
+            "status": "known",
+            "foundationOpen": false,
+            "firstBagReview": "reviewed",
+            "handoff": true,
+            "residuals": [],
+            "uncertainty": {
+              "S": [0, 0, 0, 0],
+              "L": [0]
+            }
+          },
+          "account": {
+            "schemaVersion": 1,
+            "known": true,
+            "firstTsd": true,
+            "allocationVerified": true,
+            "mandatoryZ": false,
+            "thirdTWindow": false,
+            "qualityCandidate": false,
+            "opening": null,
+            "profile": {
+              "violation": false,
+              "departure": false,
+              "before": null,
+              "capEstablished": true
+            },
+            "z": {
+              "remaining": 0,
+              "uncredited": "none"
+            },
+            "reset": {
+              "status": "inactive"
+            }
+          },
+          "safety": {
+            "notches": {
+              "version": 2,
+              "status": "established",
+              "anchorRow": 32,
+              "blockedRows": [],
+              "source": "recognized-next-Z-cap"
+            },
+            "coveredCells": []
+          },
+          "dPending": false,
+          "leftGoals": []
+        },
+        "boundary": {
+          "firstBagLocks": 7,
+          "sourcePatternSeen": true
+        }
+      },
+      "patternHistory": {
+        "version": 2,
+        "status": "established",
+        "anchorRow": 32,
+        "blockedRows": [],
+        "source": "recognized-next-Z-cap"
+      },
+      "openingPhase": false,
+      "openingSource": null,
+      "openingClear": null,
+      "openingRepair": null
+    }
+  }
+}

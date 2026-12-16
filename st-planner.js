@@ -4059,6 +4059,181 @@
       }
       return chosen;
     }
+    // For play confined to Left, three solid rows on both sides of the
+    // floor require a vertical I. A later clear or crossing can change that.
+    // Count only current cells, with the Left boundary at column four.
+    function leftIJobs(board) {
+      let count = 0;
+      for (let x = 0; x < 4; x++) {
+        const top = board.findIndex((row) => row[x] !== '.');
+        const end = top < 0 ? board.length : top;
+        if (
+          end >= 3 &&
+          board
+            .slice(end - 3, end)
+            .every(
+              (row) =>
+                (!x || row[x - 1] !== '.') && (x === 3 || row[x + 1] !== '.'),
+            )
+        )
+          count++;
+      }
+      return count;
+    }
+
+    function centerPairContext(raw, s, options) {
+      const current = options.obligationContext?.state;
+      if (
+        s.active?.type !== 'T' ||
+        s.hold !== 'L' ||
+        !s.canHold ||
+        options.openingPhase !== false ||
+        options.commitment ||
+        options.previous ||
+        options.constructionPrevious ||
+        current?.account?.reset?.status !== 'inactive' ||
+        !current.account.allocationVerified ||
+        current.center?.pending?.length !== 0 ||
+        current.center.debt?.length !== 0 ||
+        current.safety?.coveredCells?.length !== 0 ||
+        current.leftGoals?.length !== 0 ||
+        current.dPending ||
+        leftIJobs(s.board)
+      )
+        return null;
+      // Count the actual preview, even if inference extended the search state.
+      const shown = observe(raw).queue;
+      if (
+        shown[0] !== 'O' ||
+        shown[1] !== 'J' ||
+        !shown.includes('S') ||
+        !shown.includes('Z')
+      )
+        return null;
+      return { supply: shown.filter((t) => t === 'I').length, needed: 0 };
+    }
+
+    // Use one existing root slot to keep the L/O pairing alive when an
+    // alternative Left L would outspend the visible I supply. Neither the
+    // floor count nor the S fit certifies a route. Admission still does.
+    function retainCenterPair(layer, next, depth, route, admitted) {
+      const left = ({ event }) => event.cells.every(([x]) => x < 4);
+      const center = ({ event }) => event.cells.every(([x]) => x >= 4 && x < 7);
+      const sound = (n) =>
+        n.assessment.regionalSupport &&
+        certifiedCavities(n) &&
+        !n.cycleDebt &&
+        !n.coveredRepairDebt.length &&
+        !n.resources.pendingCenter.length &&
+        !n.resources.violations.length &&
+        n.path.every((p) => !p.event.lines);
+      // Allow only the estimated structural band to differ.
+      const sibling = (a, b) =>
+        a.rootIndex === b.rootIndex &&
+        a.rank.every((v, i) => i === 3 || v === b.rank[i]) &&
+        !layer.includes(a);
+      const noWorse = (a, b) =>
+        a.assessment.maxHeight <= b.assessment.maxHeight &&
+        a.assessment.covered <= b.assessment.covered &&
+        a.assessment.sealed <= b.assessment.sealed;
+      if (depth === 2) {
+        for (const n of layer) {
+          const first = n.path[0];
+          if (first.event.type === 'L' && left(first) && !first.event.lines)
+            route.needed = Math.max(route.needed, leftIJobs(first.state.board));
+        }
+        if (route.needed <= route.supply) return;
+        for (const [i, n] of layer.entries()) {
+          const [l, o] = n.path;
+          if (
+            l.event.type !== 'L' ||
+            !center(l) ||
+            o.event.type !== 'O' ||
+            !left(o) ||
+            l.event.lines ||
+            o.event.lines
+          )
+            continue;
+          const pairs = next.filter(
+            (t) =>
+              sibling(t, n) &&
+              t.path[1].event.type === 'O' &&
+              center(t.path[1]) &&
+              t.state.hold === 'T' &&
+              t.state.active?.type === 'J' &&
+              sound(t) &&
+              centerGoalKeys(t.path).length === 1,
+          );
+          if (pairs.length !== 1) continue;
+          layer[i] = pairs[0];
+          route.root = n.rootIndex;
+          return;
+        }
+        return;
+      }
+      if (depth === 3) {
+        // A vertical S can stand on a one-step descent. A flat S can
+        // bridge a level pair and a third column one row higher.
+        const flush = (n) => {
+          const h = n.assessment.heights;
+          return (
+            [0, 1, 2].some((x) => h[x] === h[x + 1] + 1) ||
+            [0, 1].some((x) => h[x] === h[x + 1] && h[x + 1] + 1 === h[x + 2])
+          );
+        };
+        const setup = (n) =>
+          n.rootIndex === route.root &&
+          n.path[1].event.type === 'O' &&
+          center(n.path[1]) &&
+          n.path[2].event.type === 'J' &&
+          left(n.path[2]) &&
+          n.resources.hangingS.some((t) => t.known) &&
+          sound(n) &&
+          !leftIJobs(n.state.board);
+        const i = layer.findIndex((n) => setup(n) && !flush(n));
+        if (i < 0) return;
+        const old = layer[i];
+        const fits = next.filter(
+          (n) =>
+            sibling(n, old) &&
+            n.path[1] === old.path[1] &&
+            setup(n) &&
+            flush(n) &&
+            noWorse(n, old),
+        );
+        if (fits.length === 1) {
+          layer[i] = fits[0];
+          route.flush = true;
+        }
+        return;
+      }
+      // Carry an already admitted double in place of its exact sibling
+      // ending in a non-scoring S. A different prefix keeps its own slot.
+      if (
+        !route.flush ||
+        !admitted ||
+        admitted.rootIndex !== route.root ||
+        admitted.path.length !== depth ||
+        !admitted.continuationChecked ||
+        layer.includes(admitted)
+      )
+        return;
+      const last = admitted.path.at(-1).event;
+      if (last.type !== 'T' || last.spin !== 'full' || last.lines !== 2) return;
+      const i = layer.findIndex(
+        (n) =>
+          n.rootIndex === route.root &&
+          n.path.at(-1).event.type === 'S' &&
+          !n.path.at(-1).event.lines &&
+          n.path.slice(0, -1).every((p, j) => p === admitted.path[j]) &&
+          noWorse(admitted, n),
+      );
+      if (i >= 0) {
+        layer[i] = admitted;
+        route.protectedScore = depth;
+      }
+    }
+
     // An exact level-two Center is a construction state, not generic maintenance
     // readiness. Admit only a checked one-lock return to the existing strict shape
     // contract. Neither assess(), opening handoff nor the ordinary beam is widened.
@@ -6841,6 +7016,9 @@
       // References only: do not change ordinary beam generation or proof scheduling.
       let layer = diversify(frontier, width),
         comparisonLayer = frontier;
+      const centerPair =
+        !commitment && !cleanupCommitment && centerPairContext(raw, s, options);
+
       const completedSLLayers = root.complete ? [frontier] : [];
       const traceLayer = (nodes, chosen, depth, complete) => {
         if (!trace) return;
@@ -6937,6 +7115,22 @@
           width,
           historyDiversityEnabled(initial.resources),
         );
+        if (
+          complete &&
+          centerPair &&
+          (depth === 2 || centerPair.root !== undefined)
+        ) {
+          retainCenterPair(
+            layer,
+            next,
+            depth,
+            centerPair,
+            admittedNode === best ? best : null,
+          );
+          if (centerPair.root !== undefined)
+            base.metrics.visibleCenterRoute = centerPair;
+        }
+
         traceLayer(next, layer, depth, complete);
       }
       if (
