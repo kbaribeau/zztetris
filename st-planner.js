@@ -4221,6 +4221,176 @@
       return null;
     }
 
+    // At a true target-key tie, a held O can leave the later visible I a
+    // choice of columns. Compare searched continuations on the same horizon.
+    // Keep only the saved scoring prefix, never a speculative I instruction.
+    function heldOChoice(
+      raw,
+      options,
+      summary,
+      commitment,
+      fresh,
+      saved,
+      extensions,
+    ) {
+      const current = options.obligationContext?.state;
+      if (
+        raw.hold !== 'O' ||
+        !raw.canHold ||
+        !extensions?.length ||
+        options.openingPhase !== false ||
+        options.previous ||
+        options.constructionPrevious ||
+        options[resetScoringExtension] ||
+        current?.account?.reset?.status !== 'inactive' ||
+        !current.account.allocationVerified ||
+        current.leftGoals.length ||
+        current.center.pending.length ||
+        current.center.debt.length ||
+        current.dPending ||
+        current.safety.coveredCells.length ||
+        !fresh.continuationChecked ||
+        saved.path.length <= commitment.path.length ||
+        !commitment.path.some((p) => p.event.lines) ||
+        commitment.path[0].event.type !== 'O' ||
+        holdCount(commitment.path[0]) !== 1 ||
+        fresh.key.localeCompare(saved.key) >= 0 ||
+        compareConstruction({ ...fresh, key: saved.key }, saved) !== 0 ||
+        fresh.structuralScore !== saved.structuralScore ||
+        fresh.assessment.maxHeight !== saved.assessment.maxHeight
+      )
+        return null;
+
+      const first = (n) => n.path[0].event;
+      const last = (n) => n.path.at(-1).event;
+      const column = (e) => {
+        const x = e.cells[0][0];
+        return e.type === 'I' &&
+          !e.lines &&
+          x < 4 &&
+          e.cells.every(([c]) => c === x)
+          ? x
+          : null;
+      };
+      const forced = leftWellColumn(fresh.path.at(-2).state.board, last(fresh)),
+        primary = column(last(saved));
+      if (
+        forced === null ||
+        primary === null ||
+        !first(fresh).cells.every(([x]) => x < 4) ||
+        !first(saved).cells.every(([x]) => x < 4) ||
+        centerCellsKey(first(fresh).cells) ===
+          centerCellsKey(first(saved).cells) ||
+        !fresh.path.slice(0, -1).some((p) => column(p.event) !== null) ||
+        !saved.path.slice(0, -1).some((p) => column(p.event) !== null)
+      )
+        return null;
+
+      // Solid Left, no clear, a vertical I. Other columns retain their
+      // heights, so this bound does not depend on which nodes survived.
+      const solid = (b) =>
+        [0, 1, 2, 3].every((x) => {
+          const top = b.findIndex((row) => row[x] !== '.');
+          return top < 0 || b.slice(top).every((row) => row[x] !== '.');
+        });
+      const peak = saved.assessment.maxHeight;
+      if (
+        !solid(raw.board) ||
+        leftIJobs(raw.board) ||
+        !solid(fresh.path.at(-2).state.board) ||
+        fresh.assessment.heights
+          .slice(0, 4)
+          .some((h, x) => x !== forced && h + last(fresh).cells.length <= peak)
+      )
+        return null;
+
+      // Use actual public identities, Hold order and every non-Left or
+      // scoring event. Changing a partner or a score cannot qualify.
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const role = (p) =>
+        p.structuralEvidence?.allocation === 'left-filler' &&
+        !p.event.lines &&
+        p.event.cells.every(([x]) => x < 4)
+          ? p.event.type
+          : p.event;
+      const literal = observe(raw);
+      const accounted = (n) => {
+        const r = n.resources,
+          cycle = cycleResources(n.path);
+        return (
+          r &&
+          n.qualified &&
+          n.notchValid &&
+          certifiedCavities(n) &&
+          !n.cycleDebt &&
+          !n.coveredRepairDebt.length &&
+          n.assessment.regionalSupport &&
+          n.assessment.right.entry?.status !== 'unresolved-budget' &&
+          !r.centerBlocked &&
+          !r.tCollision &&
+          !r.pendingCenter.length &&
+          !r.violations.length &&
+          !r.hangingS.length &&
+          !r.hangingL.length &&
+          !r.unclassifiedS.length &&
+          !r.unclassifiedL.length &&
+          !cycle.outstandingPocket &&
+          !cycle.leftRepairs &&
+          !cycle.leftFoundations
+        );
+      };
+      const draw = publicDrawHorizon(literal, saved.path, summary);
+      const comparable = (n) =>
+        accounted(n) &&
+        n.assessment.maxHeight <= peak &&
+        n.assessment.covered === saved.assessment.covered &&
+        n.assessment.sealed === saved.assessment.sealed &&
+        same(publicDrawHorizon(literal, n.path, summary), draw) &&
+        M.allocationBinding(n.resources) ===
+          M.allocationBinding(saved.resources) &&
+        (n.slAllocation?.paid?.length ?? 0) ===
+          (saved.slAllocation?.paid?.length ?? 0) &&
+        same(cycleResources(n.path), cycleResources(saved.path)) &&
+        n.path.every(
+          (p, i) =>
+            holdCount(p) === holdCount(saved.path[i]) &&
+            same(role(p), role(saved.path[i])),
+        );
+      if (
+        !draw ||
+        !accounted(commitment) ||
+        !accounted(saved) ||
+        !comparable(fresh) ||
+        !solid(fresh.state.board) ||
+        leftIJobs(fresh.state.board) ||
+        saved.path.some(
+          (p) => !solid(p.state.board) || leftIJobs(p.state.board),
+        )
+      )
+        return null;
+      const alternative = extensions.find(
+        (n) =>
+          n !== saved &&
+          column(last(n)) !== null &&
+          column(last(n)) !== primary &&
+          solid(n.state.board) &&
+          !leftIJobs(n.state.board) &&
+          n.path
+            .slice(0, -1)
+            .every((p, i) => same(p.event, saved.path[i].event)) &&
+          comparable(n),
+      );
+      if (!alternative) return null;
+      return {
+        alternative,
+        choice: {
+          forced: forced + 1,
+          columns: [primary + 1, column(last(alternative)) + 1],
+          peak,
+        },
+      };
+    }
+
     function centerPairContext(raw, s, options) {
       const current = options.obligationContext?.state;
       if (
@@ -7440,7 +7610,8 @@
               );
             return replayedExtensions.get(n);
           };
-        let saved = commitment,
+        let savedExtensions,
+          saved = commitment,
           fresh = best,
           replacement = false,
           rankingPreferred = false;
@@ -7466,6 +7637,7 @@
               n.qualified &&
               n.assessment.right.entry?.status !== 'unresolved-budget',
           );
+          savedExtensions = qualified;
           saved = orderContinuations(qualified)[0] ?? saved;
           // Compare only after reproducing all scoring events from the
           // original saved state under the same remaining search allowance.
@@ -7650,6 +7822,36 @@
             replacement = true;
           }
         }
+        let leftIChoice;
+        if (
+          replacement &&
+          s.hold === 'O' &&
+          options.commitment?.advice?.target &&
+          !options.disableTimelyScoring
+        ) {
+          const room = () => now() < deadline && base.metrics.nodes < limit;
+          const proof =
+            room() &&
+            heldOChoice(
+              raw,
+              options,
+              summary,
+              commitment,
+              fresh,
+              saved,
+              savedExtensions,
+            );
+          if (
+            proof &&
+            [commitment, saved, proof.alternative].every(
+              (n) => room() && certifyContinuation(cloneNode(n)),
+            ) &&
+            room()
+          ) {
+            replacement = false;
+            leftIChoice = proof.choice;
+          }
+        }
         comparisonSaved = saved;
         base.metrics.commitmentComparison = {
           slAllocation: {
@@ -7678,7 +7880,9 @@
           rankingPreferred,
           pendingLCompletionPreserved,
           resetExactPrefixExtension,
+          ...(leftIChoice ? { leftIChoice } : {}),
           delayPrevented: Boolean(
+            !leftIChoice &&
             !options.disableTimelyScoring &&
             rankingPreferred &&
             !replacement &&
