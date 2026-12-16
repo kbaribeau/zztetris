@@ -4081,6 +4081,146 @@
       return count;
     }
 
+    // Use the public preview even if the search can infer another piece.
+    function supportSContext(raw, s, options, summary) {
+      const heldL = s.hold === 'L' && s.active?.type === 'S';
+      if (
+        (!heldL && !(s.active?.type === 'L' && s.hold === 'S')) ||
+        options.openingPhase !== false ||
+        options.previous ||
+        options.commitment ||
+        options.constructionPrevious ||
+        !s.canHold
+      )
+        return null;
+
+      const { state, inventory } = options.obligationContext || {};
+      if (
+        state?.account?.reset?.status !== 'inactive' ||
+        !state.account.allocationVerified ||
+        state.center?.pending?.length !== 0 ||
+        state.center.debt?.length !== 0 ||
+        state.leftGoals?.length !== 0 ||
+        state.safety?.coveredCells?.length !== 0 ||
+        state.dPending ||
+        !Number.isInteger(inventory?.active?.bag) ||
+        inventory.active.bag !== inventory.hold?.bag ||
+        leftIJobs(s.board)
+      )
+        return null;
+
+      const shown = observe(raw);
+      if (!shown.queue.includes('S')) return null;
+      const plan = Reset.consider(shown, summary);
+      if (
+        plan.status !== 'ordinary-rebuild-preferred' ||
+        !plan.supportCells?.left.length
+      )
+        return null;
+
+      return {
+        heldL,
+        owed: (heldL ? inventory.active : inventory.hold).id,
+        missing: plan.supportCells.left,
+      };
+    }
+
+    // Preserve one existing slot for a matching Left S after L restores
+    // support. Neither this substitution nor its diagnostic certifies a
+    // recommendation. Normal admission still has to check the continuation.
+    function retainSupportS({ heldL, owed, missing }, frontier, next, layer) {
+      const left = (p) => p.event.cells.every(([x]) => x < 4);
+      const due = (n) => n.resources.hangingS.some((s) => s.id === owed);
+      const prefix = (n) =>
+        JSON.stringify(n.path.slice(0, -1).map((p) => [p.event, holdCount(p)]));
+      for (const [slot, n] of layer.entries()) {
+        const first = n.path[0],
+          last = n.path.at(-1);
+        if (
+          first.event.type !== 'L' ||
+          !left(first) ||
+          first.event.lines ||
+          holdCount(first) !== Number(heldL) ||
+          last.event.type !== 'S' ||
+          last.event.lines ||
+          holdCount(last) !== Number(heldL) ||
+          !last.event.cells.every(([x]) => x >= 4 && x < 7) ||
+          !n.resources.pendingCenter.length ||
+          !due(n) ||
+          n.path
+            .slice(1, -1)
+            .some((p) => p.event.lines || p.event.cells.some(([x]) => x < 7)) ||
+          !missing.every(([x, y]) =>
+            first.event.cells.some(([a, b]) => a === x && b === y),
+          )
+        )
+          continue;
+
+        const root = frontier.find((t) => t.rootIndex === n.rootIndex);
+        if (!root || !due(root)) continue;
+        const repair = root.resourceRepair,
+          landing = repair?.path?.[0];
+        // With L in Hold the S can be paid immediately. With L active the
+        // later S may use the same landing, but the held S remains owed.
+        if (heldL) {
+          if (n.path.length !== 2 || root.resources.hold?.id !== owed) continue;
+        } else if (
+          !root.continuationChecked ||
+          repair?.status !== 'visible-left-S-repair' ||
+          !repair.valid ||
+          landing?.event.type !== 'S' ||
+          !holdCount(landing) ||
+          !left(landing) ||
+          n.resources.hold?.id !== owed
+        )
+          continue;
+
+        const before = prefix(n);
+        const choices = next.filter((t) => {
+          const p = t.path.at(-1);
+          if (
+            t.rootIndex !== n.rootIndex ||
+            !t.qualified ||
+            !t.notchValid ||
+            t.cycleDebt ||
+            !t.assessment.regionalSupport ||
+            p.event.type !== 'S' ||
+            p.event.lines ||
+            holdCount(p) !== holdCount(last) ||
+            !left(p) ||
+            prefix(t) !== before ||
+            t.resources.pendingCenter.length ||
+            t.resources.violations.length ||
+            t.resources.hasUnclassified ||
+            t.coveredRepairDebt.length ||
+            !certifiedCavities(t) ||
+            leftIJobs(t.state.board) ||
+            t.assessment.covered >= n.assessment.covered ||
+            t.assessment.sealed > n.assessment.sealed ||
+            layer.includes(t)
+          )
+            return false;
+          if (heldL)
+            return !t.resources.hangingS.length && !t.resources.hangingL.length;
+          return (
+            due(t) &&
+            t.resources.hold?.id === owed &&
+            JSON.stringify(p.event) === JSON.stringify(landing.event) &&
+            t.assessment.maxHeight <= n.assessment.maxHeight
+          );
+        });
+        if (choices.length !== 1) continue;
+        layer[slot] = choices[0];
+        return {
+          root: n.rootIndex,
+          depth: n.path.length,
+          owed,
+          paidInBranch: heldL,
+        };
+      }
+      return null;
+    }
+
     function centerPairContext(raw, s, options) {
       const current = options.obligationContext?.state;
       if (
@@ -7019,6 +7159,10 @@
       const centerPair =
         !commitment && !cleanupCommitment && centerPairContext(raw, s, options);
 
+      const supportS =
+        !commitment &&
+        !cleanupCommitment &&
+        supportSContext(raw, s, options, summary);
       const completedSLLayers = root.complete ? [frontier] : [];
       const traceLayer = (nodes, chosen, depth, complete) => {
         if (!trace) return;
@@ -7131,6 +7275,10 @@
             base.metrics.visibleCenterRoute = centerPair;
         }
 
+        if (complete && supportS && !base.metrics.leftSupportS) {
+          const kept = retainSupportS(supportS, frontier, next, layer);
+          if (kept) base.metrics.leftSupportS = kept;
+        }
         traceLayer(next, layer, depth, complete);
       }
       if (
