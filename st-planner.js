@@ -7514,6 +7514,257 @@
           const kept = retainSupportS(supportS, frontier, next, layer);
           if (kept) base.metrics.leftSupportS = kept;
         }
+        // Can both L and S be housed while keeping the same held T and I clear?
+        if (
+          complete &&
+          !stopped &&
+          depth >= 2 &&
+          depth + 2 <= maxDepth &&
+          depth + 2 <= raw.queue.length &&
+          !options.commitment &&
+          !commitment &&
+          !cleanupCommitment &&
+          !preparation &&
+          !preparationUnresolved &&
+          options.openingPhase === false &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          options.allowHold !== false &&
+          s.canHold &&
+          s.hold === 'S' &&
+          summary.reset?.status === 'inactive' &&
+          options.obligationContext?.state?.account?.allocationVerified &&
+          !options.obligationContext.state.dPending &&
+          !options.obligationContext.state.leftGoals.length &&
+          !options.obligationContext.state.center.debt.length &&
+          !rootResource.pendingCenter.length &&
+          !initial.coveredRepair?.cells?.length &&
+          !leftIJobs(s.board) &&
+          best?.path.length === depth &&
+          best.qualified &&
+          best.continuationChecked &&
+          best.notchValid &&
+          !best.cycleDebt &&
+          !best.coveredRepairDebt.length &&
+          !best.resources.pendingCenter.length &&
+          best.path[0].event.type === 'S' &&
+          holdCount(best.path[0]) === 1 &&
+          best.path
+            .slice(0, -1)
+            .every(
+              (p) => !p.event.lines && p.event.cells.every(([x]) => x < 4),
+            ) &&
+          best.path.at(-1).event.type === 'I' &&
+          best.path.at(-1).event.lines === 4 &&
+          best.state.hold === 'T' &&
+          best.state.active?.type === 'L' &&
+          best.state.queue[0] === 'S'
+        ) {
+          const mark = (base.metrics.houseVisiblePair = {
+              before: base.metrics.nodes,
+              depth,
+              pool: 0,
+              tried: 0,
+            }),
+            spare = () =>
+              !stopped &&
+              now() < searchDeadline &&
+              base.metrics.nodes < searchLimit,
+            eq = (a, b) => JSON.stringify(a) === JSON.stringify(b),
+            lhs = (e) => e.cells.every(([x]) => x < 4),
+            mid = (e) => e.cells.every(([x]) => x >= 4 && x < 7),
+            advance = (n, p) =>
+              candidateNode(
+                { ...p, ...policyWitnesses(n.state) },
+                n,
+                n.rootIndex,
+              );
+          function testPair() {
+            const stock = publicDrawHorizon(raw, best.path, summary);
+            if (
+              !stock ||
+              stock.active?.type !== 'L' ||
+              stock.queue[0]?.type !== 'S'
+            )
+              return;
+            // Reject a covered route unless one S could fill every gap above the quad.
+            // This geometry is only a filter. The replay below checks the actual movement.
+            function shape(n) {
+              const b = n.state.board,
+                holes = A.covered(b).filter(([x]) => x < 4);
+              if (!holes.length) return false;
+              const [x, y] = holes[0];
+              for (const rotation of [0, 1]) {
+                const cells = R.cells({ type: 'S', rotation, x: 0, y: 0 });
+                for (const [u, v] of cells) {
+                  if (!spare()) return false;
+                  base.metrics.nodes++;
+                  const landing = cells.map(([a, b]) => [x + a - u, y + b - v]);
+                  if (
+                    landing.some(
+                      ([i, j]) => i < 0 || i >= 4 || b[j]?.[i] !== '.',
+                    )
+                  )
+                    continue;
+                  const t = b.map((row) => [...row]);
+                  for (const [i, j] of landing) t[j][i] = 'S';
+                  if (!A.covered(t).some(([k]) => k < 4) && !leftIJobs(t))
+                    return true;
+                }
+              }
+              return false;
+            }
+            const quad = best.path.at(-1),
+              pool = [];
+            for (const n of completedSLLayers[depth - 2]) {
+              if (
+                !n.qualified ||
+                n.cycleDebt ||
+                !n.notchValid ||
+                n.state.hold !== 'T' ||
+                n.state.active?.type !== 'I' ||
+                n.path[0].event.type !== 'S' ||
+                !mid(n.path[0].event) ||
+                holdCount(n.path[0]) !== 1 ||
+                n.path.some((p) => p.event.lines) ||
+                !n.path.slice(1).every((p) => lhs(p.event)) ||
+                n.resources.pendingCenter.length !== 1 ||
+                n.resources.pendingCenter[0].family !== 'SL' ||
+                n.resources.violations.length ||
+                !n.coveredRepairDebt.length ||
+                n.assessment.maxHeight >= 20
+              )
+                continue;
+              const cost = quad.witness.length;
+              if (!spare() || base.metrics.nodes + cost >= searchLimit) return;
+              base.metrics.nodes += cost;
+              const z = R.replay(n.state, quad.witness);
+              if (
+                !z.valid ||
+                z.state.topOut ||
+                z.events.length !== 1 ||
+                !eq(z.events[0], quad.event)
+              )
+                continue;
+              const k = advance(n, {
+                ...quad,
+                state: z.state,
+                event: z.events[0],
+              });
+              if (!k) continue;
+              const v = publicDrawHorizon(raw, k.path, summary);
+              const same = (v, w) =>
+                v &&
+                eq(v.drawn, w.drawn) &&
+                eq(v.active, w.active) &&
+                eq(v.hold, w.hold) &&
+                eq(v.queue, w.queue) &&
+                eq(v.placed.slice().sort(), w.placed.slice().sort()) &&
+                v.placed.at(-1) === w.placed.at(-1);
+              if (same(v, stock) && shape(k)) pool.push(k);
+            }
+            mark.pool = pool.length;
+            if (!spare() || pool.length !== 1) return;
+            function moves(n) {
+              if (!spare()) return null;
+              const r = R.placements(n.state, {
+                allowHold: false,
+                maxNodes: searchLimit - base.metrics.nodes,
+                deadline: searchDeadline,
+                now,
+              });
+              base.metrics.nodes += r.visited;
+              return r.complete && spare()
+                ? ordinaryPlacementOutcomes(r.placements)
+                : null;
+            }
+            function pairs(parent, pay) {
+              const first = moves(parent),
+                out = [];
+              if (!first) return null;
+              for (const l of first) {
+                if (!spare()) return null;
+                if (l.event.lines || (!mid(l.event) && (pay || !lhs(l.event))))
+                  continue;
+                const k = advance(parent, l);
+                if (
+                  !k ||
+                  k.assessment.maxHeight >= 20 ||
+                  k.resources.violations.length
+                )
+                  continue;
+                if (
+                  pay &&
+                  (k.resources.pendingCenter.length ||
+                    k.path.at(-1).structuralEvidence.allocation !==
+                      'center-completion')
+                )
+                  continue;
+                const second = moves(k);
+                if (!second) return null;
+                for (const s of second) {
+                  if (!spare()) return null;
+                  if (
+                    s.event.lines ||
+                    (!lhs(s.event) && (pay || !mid(s.event)))
+                  )
+                    continue;
+                  const u = advance(k, s);
+                  mark.tried++;
+                  if (
+                    !u ||
+                    u.assessment.maxHeight >= 20 ||
+                    u.coveredRepairDebt.length ||
+                    leftIJobs(u.state.board) ||
+                    u.resources.pendingCenter.length ||
+                    u.resources.violations.length ||
+                    u.resources.tCollision ||
+                    A.covered(u.state.board).some(([x]) => x < 4)
+                  )
+                    continue;
+                  out.push(u);
+                }
+              }
+              return out;
+            }
+            // One possible in-region home on the stock route suffices to leave it alone.
+            const keep = pairs(best, false);
+            mark.ordinary = keep?.length;
+            if (!keep || keep.length || !spare()) return;
+            const newPairs = pairs(pool[0], true);
+            mark.paid = newPairs?.length;
+            if (!newPairs || newPairs.length !== 1 || !spare()) return;
+            const valid = qualify(newPairs).filter(
+              (n) =>
+                n.qualified &&
+                n.assessment.regionalSupport &&
+                !n.assessment.sealed &&
+                !n.resources.hangingS.length &&
+                !n.resources.hangingL.length &&
+                !n.resources.unclassifiedS.length &&
+                !n.resources.unclassifiedL.length &&
+                certifiedCavities(n) &&
+                publicDrawHorizon(raw, n.path, summary) &&
+                cycleResources(n.path).centerCompletions === 1 &&
+                cycleResources(n.path).quads === 1,
+            );
+            if (valid.length !== 1 || !spare()) return;
+            const opt = cleanBest(valid);
+            if (!opt || opt.resourceRepair?.waitingStage || !spare()) return;
+            remember(opt);
+            if (admittedNode === opt && spare()) return opt;
+          }
+          const paid = testPair();
+          mark.after = base.metrics.nodes;
+          mark.selected = !!paid;
+          if (paid) {
+            best = paid;
+            comparisonLayer = [paid];
+            base.metrics.depth = paid.path.length;
+            break;
+          }
+        }
+
         traceLayer(next, layer, depth, complete);
       }
       if (
@@ -7852,6 +8103,207 @@
             leftIChoice = proof.choice;
           }
         }
+        // An otherwise stronger new line may spend the held O on Left,
+        // creating more I-only jobs than it can service. Try the saved
+        // filler and J payment with the same cap, I input and scoring T.
+        if (
+          replacement &&
+          fresh === best &&
+          s.hold === 'O' &&
+          s.active?.type === 'S' &&
+          options.openingPhase === false &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          options.obligationContext?.state?.account?.allocationVerified &&
+          options.obligationContext.state.dPending &&
+          S.leftSurface.isD(s.board) &&
+          !S.leftSurface.isD(commitment.path[0].state.board) &&
+          !S.leftSurface.isD(fresh.path[0].state.board) &&
+          !options.obligationContext.state.leftGoals.length &&
+          !options.obligationContext.state.center.debt.length &&
+          !initial.coveredRepair?.cells?.length &&
+          rootResource.pendingCenter.length === 1 &&
+          !preparation &&
+          !preparationUnresolved &&
+          !cleanupCommitment &&
+          !stopped &&
+          !leftIChoice &&
+          !options.disableTimelyScoring &&
+          !options[resetScoringExtension] &&
+          summary.reset?.status === 'inactive' &&
+          commitment.path.length === 2 &&
+          commitment.path[0].event.type === 'S' &&
+          commitment.path[0].structuralEvidence.allocation === 'left-filler' &&
+          commitment.path[1].event.type === 'J' &&
+          commitment.path[1].structuralEvidence.allocation ===
+            'center-completion' &&
+          !leftIJobs(s.board) &&
+          !leftIJobs(commitment.state.board) &&
+          fresh.path.length > 3 &&
+          fresh.path[0].event.type === 'O' &&
+          fresh.path[0].structuralEvidence.allocation === 'left-filler' &&
+          leftIJobs(fresh.path[0].state.board) >
+            raw.queue.filter((t) => t === 'I').length &&
+          fresh.path[2].event.type === 'S' &&
+          fresh.path[2].structuralEvidence.allocation ===
+            'center-partner-preparation' &&
+          fresh.path.at(-1).event.type === 'L' &&
+          fresh.path.at(-1).structuralEvidence.allocation ===
+            'center-completion' &&
+          !fresh.coveredRepairDebt.length &&
+          !fresh.resources.pendingCenter.length &&
+          cycleResources(fresh.path).iFillers === 1 &&
+          cycleResources(fresh.path).tsds === 1
+        ) {
+          const spare = () =>
+            !stopped &&
+            now() < searchDeadline &&
+            base.metrics.nodes < searchLimit;
+          const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          const same = (a, b) =>
+            eq(a.event, b.event) && eq(a.witness, b.witness);
+          const stamp = (base.metrics.savedLeftJobs = {
+            before: base.metrics.nodes,
+            original: leftIJobs(fresh.path[0].state.board),
+          });
+          function checkPaid() {
+            const orig = publicDrawHorizon(raw, fresh.path, summary);
+            if (!orig || !same(commitment.path[1], fresh.path[1])) return null;
+            const starts = (completedSLLayers[2] || []).filter(
+              (n) =>
+                n.qualified &&
+                n.path[2].event.type === 'L' &&
+                n.path[2].structuralEvidence.allocation ===
+                  'center-partner-preparation' &&
+                n.resources.pendingCenter.length === 1 &&
+                n.resources.pendingCenter[0].family === 'LO' &&
+                commitment.path.every((p, i) => same(p, n.path[i])) &&
+                n.state.hold === 'O' &&
+                !n.coveredRepairDebt.length,
+            );
+            stamp.starts = starts.length;
+            const candidates = [];
+            for (let n of starts) {
+              for (const ref of fresh.path.slice(3, -1)) {
+                if (
+                  !spare() ||
+                  base.metrics.nodes + ref.witness.length > searchLimit
+                )
+                  return null;
+                base.metrics.nodes += ref.witness.length;
+                const r = R.replay(n.state, ref.witness);
+                if (!r.valid || r.events.length !== 1) {
+                  n = null;
+                  break;
+                }
+                const e = r.events[0];
+                const sameI =
+                  e.type === 'I' &&
+                  ref.event.type === 'I' &&
+                  !e.lines &&
+                  e.cells.every(
+                    ([x]) => x < 4 && x === ref.event.cells[0][0],
+                  ) &&
+                  ref.event.cells.every(([x]) => x === e.cells[0][0]);
+                if (!sameI && !eq(e, ref.event)) {
+                  n = null;
+                  break;
+                }
+                n = candidateNode(
+                  {
+                    ...ref,
+                    state: r.state,
+                    event: e,
+                    target: e.target,
+                    ...policyWitnesses(n.state),
+                  },
+                  n,
+                  n.rootIndex,
+                );
+                if (
+                  !n ||
+                  leftIJobs(n.state.board) ||
+                  n.assessment.maxHeight >= 20 ||
+                  n.resources.violations.length ||
+                  n.coveredRepairDebt.length
+                ) {
+                  n = null;
+                  break;
+                }
+              }
+              if (!n || n.state.hold !== 'O' || !spare()) continue;
+              const r = enumerate(n.state);
+              if (!r.complete || !spare()) return null;
+              for (const p of ordinaryPlacementOutcomes(r.placements)) {
+                if (
+                  p.event.type !== 'O' ||
+                  p.event.lines ||
+                  !p.event.cells.every(([x]) => x >= 4 && x < 7)
+                )
+                  continue;
+                const t = candidateNode(
+                  { ...p, ...policyWitnesses(n.state) },
+                  n,
+                  n.rootIndex,
+                );
+                if (
+                  !t ||
+                  t.path.at(-1).structuralEvidence.allocation !==
+                    'center-completion' ||
+                  t.resources.pendingCenter.length ||
+                  t.resources.violations.length ||
+                  t.coveredRepairDebt.length ||
+                  !t.assessment.regionalSupport ||
+                  t.assessment.maxHeight >= 20 ||
+                  t.path.some(
+                    (p) =>
+                      p.structuralEvidence.newlyCovered ||
+                      leftIJobs(p.state.board),
+                  )
+                )
+                  continue;
+                const horizon = publicDrawHorizon(raw, t.path, summary);
+                if (
+                  !horizon ||
+                  !eq(orig.drawn, horizon.drawn) ||
+                  !eq(orig.hold, horizon.hold) ||
+                  !eq(orig.active, horizon.active) ||
+                  !eq(
+                    orig.placed.slice().sort(),
+                    horizon.placed.slice().sort(),
+                  ) ||
+                  !eq(orig.placed.slice(3, -1), horizon.placed.slice(3, -1)) ||
+                  !coversResourceGoal(t, commitment) ||
+                  !timelyReplacement(t, fresh) ||
+                  !certifiedCavities(t)
+                )
+                  continue;
+                candidates.push(t);
+              }
+            }
+            stamp.complete = candidates.length;
+            if (candidates.length !== 1 || !spare()) return null;
+            const [t] = candidates;
+            qualify([t]);
+            if (
+              !t.qualified ||
+              t.assessment.right.entry?.status === 'unresolved-budget' ||
+              !spare() ||
+              !certifyContinuation(t) ||
+              t.resourceRepair?.waitingStage ||
+              !spare()
+            )
+              return null;
+            return t;
+          }
+          const paid = checkPaid();
+          stamp.after = base.metrics.nodes;
+          if (paid) {
+            stamp.selected = true;
+            best = fresh = paid;
+          }
+        }
+
         comparisonSaved = saved;
         base.metrics.commitmentComparison = {
           slAllocation: {
@@ -7898,6 +8350,180 @@
           ),
         };
         if (!replacement) best = commitment;
+        // With no I visible, avoid turning two saved Left fillers into a well.
+        // Use the held S only if L pays for it immediately and the same
+        // scoring T still executes on the same lock with the same inputs.
+        if (
+          s.active?.type === 'L' &&
+          s.hold === 'S' &&
+          s.canHold &&
+          !raw.queue.includes('I') &&
+          options.openingPhase === false &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          options.obligationContext?.state?.account?.allocationVerified &&
+          !options.obligationContext.state.dPending &&
+          !options.obligationContext.state.leftGoals.length &&
+          !options.obligationContext.state.center.debt.length &&
+          !initial.coveredRepair?.cells?.length &&
+          !rootResource.pendingCenter.length &&
+          !preparation &&
+          !preparationUnresolved &&
+          !cleanupCommitment &&
+          !stopped &&
+          !leftIChoice &&
+          !options.disableTimelyScoring &&
+          !options[resetScoringExtension] &&
+          summary.reset?.status === 'inactive' &&
+          !replacement &&
+          !pendingLCompletionPreserved &&
+          best === commitment &&
+          commitment.ordinarySAllocationEnabled &&
+          best.path.length === 3 &&
+          best.path[0].event.type === 'L' &&
+          best.path[1].event.type === 'S' &&
+          best.path
+            .slice(0, 2)
+            .every(
+              (p) =>
+                p.structuralEvidence.allocation === 'left-filler' &&
+                !p.structuralEvidence.newlyCovered,
+            ) &&
+          best.path[2].event.type === 'T' &&
+          best.path[2].event.lines === 2 &&
+          best.path[2].event.spin === 'full' &&
+          !leftIJobs(s.board) &&
+          leftIJobs(best.state.board) &&
+          !best.resources.pendingCenter.length &&
+          !best.coveredRepairDebt.length
+        ) {
+          const room = () =>
+            !stopped &&
+            now() < searchDeadline &&
+            base.metrics.nodes < searchLimit;
+          const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+          const stamp = (base.metrics.spareSL = {
+            protected: best.path.length,
+            reference: saved.path.length,
+            before: base.metrics.nodes,
+            needed: leftIJobs(best.state.board),
+          });
+          function repay() {
+            const origin = publicDrawHorizon(raw, best.path, summary);
+            if (!origin) return null;
+            const starts = (completedSLLayers[0] || []).filter(
+              (n) =>
+                n.qualified &&
+                n.path[0].event.type === 'S' &&
+                n.path[0].structuralEvidence.allocation ===
+                  'center-partner-preparation' &&
+                n.resources.pendingCenter.length === 1 &&
+                n.resources.pendingCenter[0].family === 'SL' &&
+                n.state.hold === 'L' &&
+                !n.coveredRepairDebt.length,
+            );
+            stamp.starts = starts.length;
+            const final = best.path[2],
+              out = [];
+            for (const start of starts) {
+              if (!room()) return null;
+              const r = enumerate(start.state);
+              if (!r.complete || !room()) return null;
+              for (const p of ordinaryPlacementOutcomes(r.placements)) {
+                if (
+                  p.event.type !== 'L' ||
+                  p.event.lines ||
+                  !p.event.cells.every(([x]) => x >= 4 && x < 7)
+                )
+                  continue;
+                const n = candidateNode(
+                  { ...p, ...policyWitnesses(start.state) },
+                  start,
+                  start.rootIndex,
+                );
+                if (
+                  !n ||
+                  n.path[1].structuralEvidence.allocation !==
+                    'center-completion' ||
+                  n.resources.pendingCenter.length ||
+                  n.resources.violations.length ||
+                  n.coveredRepairDebt.length ||
+                  n.assessment.maxHeight >= 20
+                )
+                  continue;
+                if (
+                  !room() ||
+                  base.metrics.nodes + final.witness.length > searchLimit
+                )
+                  return null;
+                base.metrics.nodes += final.witness.length;
+                const z = R.replay(n.state, final.witness);
+                if (
+                  !z.valid ||
+                  z.events.length !== 1 ||
+                  !eq(z.events[0], final.event)
+                )
+                  continue;
+                const t = candidateNode(
+                  { ...final, state: z.state, ...policyWitnesses(n.state) },
+                  n,
+                  n.rootIndex,
+                );
+                if (
+                  !t ||
+                  t.resources.violations.length ||
+                  t.resources.pendingCenter.length ||
+                  t.coveredRepairDebt.length ||
+                  !t.assessment.regionalSupport ||
+                  t.assessment.maxHeight >= 20 ||
+                  t.path.some(
+                    (p) =>
+                      p.structuralEvidence.newlyCovered ||
+                      leftIJobs(p.state.board),
+                  )
+                )
+                  continue;
+                const draw = publicDrawHorizon(raw, t.path, summary);
+                if (
+                  !draw ||
+                  !eq(origin.drawn, draw.drawn) ||
+                  !eq(origin.active, draw.active) ||
+                  !eq(origin.hold, draw.hold) ||
+                  !eq(draw.placed, [
+                    origin.placed[1],
+                    origin.placed[0],
+                    origin.placed[2],
+                  ]) ||
+                  !timelyReplacement(t, best) ||
+                  !coversResourceGoal(t, commitment) ||
+                  !certifiedCavities(t)
+                )
+                  continue;
+                out.push(t);
+              }
+            }
+            stamp.valid = out.length;
+            if (out.length !== 1 || !room()) return null;
+            const [t] = out;
+            qualify([t]);
+            if (
+              !t.qualified ||
+              t.assessment.right.entry?.status === 'unresolved-budget' ||
+              !room() ||
+              !certifyContinuation(t) ||
+              t.resourceRepair?.waitingStage ||
+              !room()
+            )
+              return null;
+            return t;
+          }
+          const paid = repay();
+          stamp.after = base.metrics.nodes;
+          if (paid) {
+            best = paid;
+            stamp.selected = true;
+          }
+        }
       }
 
       const finalSampledNow = now();
