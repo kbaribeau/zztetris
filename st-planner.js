@@ -5815,7 +5815,204 @@
         readAssessment,
       );
       const routed = tryContourRoutes();
-      if (routed) return compareWellPair(routed);
+      if (routed)
+        return s.hold === 'S'
+          ? serviceImmediately(routed)
+          : compareWellPair(routed);
+      // Move an optional Center L/O pair to Left only when the very next
+      // public I pays the new well in the same place as on the saved line.
+      function serviceImmediately(saved) {
+        const { continuation: path, evidence: proof } = saved,
+          ledger = options.obligationContext?.state;
+        const left = (e) => e.cells.every(([x]) => x < 4),
+          mid = (e) => e.cells.every(([x]) => x >= 4 && x < 7);
+        const first = path[0].event;
+        if (
+          !s.canHold ||
+          s.hold !== 'S' ||
+          s.active.type !== 'L' ||
+          s.queue[0] !== 'I' ||
+          options.allowHold === false ||
+          options.openingPhase !== false ||
+          options.commitment ||
+          options.previous ||
+          options.constructionPrevious ||
+          options.disableConstruction ||
+          !ledger?.account?.allocationVerified ||
+          summary.reset?.status !== 'inactive' ||
+          summary.center?.debt?.length ||
+          ledger.leftGoals?.length ||
+          ledger.dPending ||
+          rootResource.pendingCenter.length ||
+          initial.coveredRepair?.cells?.length ||
+          preparation ||
+          preparationUnresolved ||
+          cleanupCommitment ||
+          !proof.contourRoute ||
+          proof.budgetExhausted ||
+          proof.searchIncomplete ||
+          proof.pendingLStage ||
+          proof.verifiedLocks !== path.length ||
+          path.length > maxDepth ||
+          path.length !== proof.knownPieceHorizon ||
+          leftIJobs(s.board) ||
+          proof.cycleResources?.centerCompletions !== 1 ||
+          proof.cycleResources?.iFillers !== 1 ||
+          proof.cycleResources.leftRepairs ||
+          proof.cycleResources.leftFoundations ||
+          !mid(first) ||
+          first.type !== 'L' ||
+          holdCount(path[0]) ||
+          path[1].event.type !== 'I' ||
+          !left(path[1].event) ||
+          holdCount(path[1]) ||
+          !path.some((p) => p.event.type === 'O' && mid(p.event)) ||
+          !path.every(
+            (p, i) =>
+              !p.event.lines &&
+              (i === path.length - 1
+                ? p.event.type === 'Z' && p.event.cells.every(([x]) => x >= 8)
+                : mid(p.event) || left(p.event)),
+          )
+        )
+          return saved;
+        const h = assess(s.board).heights;
+        if (
+          Math.min(...h.slice(4, 7)) <= Math.max(...h.slice(0, 4)) ||
+          new Set(h.slice(4, 7)).size !== 1
+        )
+          return saved;
+        const spent = () =>
+          stopped ||
+          base.metrics.nodes >= searchLimit ||
+          now() >= searchDeadline;
+        if (spent()) return saved;
+        const mark = (base.metrics.immediateI = {
+          before: base.metrics.nodes,
+          selected: false,
+        });
+        function search() {
+          let lane = [null];
+          for (const [i, step] of path.entries()) {
+            const pool = [];
+            for (const n of lane) {
+              if (spent()) return;
+              const moves = n ? enumerate(n.state, null, n.notches) : root;
+              if (!moves.complete || spent()) return;
+              for (const [j, p] of moves.placements.entries()) {
+                const e = p.event,
+                  b = step.event;
+                if (
+                  e.type !== b.type ||
+                  e.lines ||
+                  holdCount(p) !== holdCount(step)
+                )
+                  continue;
+                if (i === 1 || i === path.length - 1) {
+                  if (JSON.stringify(e) !== JSON.stringify(b)) continue;
+                  if (i === 1 && leftWellColumn(n.state.board, e) === null)
+                    continue;
+                } else if (!left(e)) continue;
+                const v = candidateNode({ ...p }, n, n?.rootIndex ?? j);
+                if (
+                  v &&
+                  !v.coveredRepairDebt.length &&
+                  !v.resources.violations.length &&
+                  leftIJobs(v.state.board) === (i === 0 ? 1 : 0) &&
+                  v.assessment.maxHeight < saved.assessment.maxHeight
+                )
+                  pool.push(v);
+              }
+            }
+            lane = qualify(pool)
+              .filter(
+                (n) =>
+                  n.qualified &&
+                  n.assessment.regionalSupport &&
+                  n.assessment.right.entry?.status !== 'unresolved-budget' &&
+                  certifiedCavities(n),
+              )
+              .sort(compareConstruction)
+              .slice(0, width);
+
+            if (!lane.length || spent()) return;
+          }
+          for (const n of lane) {
+            if (
+              n.state.hold !== 'T' ||
+              n.assessment.maxHeight >= saved.assessment.maxHeight ||
+              n.assessment.sealed > saved.assessment.sealed ||
+              n.rank.slice(0, 3).some((v, i) => v < proof.structuralRank[i]) ||
+              n.rank[3] <= proof.structuralRank[3] ||
+              cycleResources(n.path).centerCompletions !== 0
+            )
+              continue;
+            const checked = options[contourRouteAdmission](
+              describeNode(cloneNode(n), false),
+              searchLimit,
+              searchDeadline,
+            );
+            base.metrics.nodes = checked.metrics?.nodes ?? base.metrics.nodes;
+            if (spent()) return;
+            const e = checked.evidence,
+              r = e?.resourceObligations;
+
+            if (
+              checked.target &&
+              e.verifiedLocks === path.length &&
+              e.cycleResources.iFillers === 1 &&
+              e.gapAccess?.reachable &&
+              e.channel?.openBelowStack &&
+              e.endpointTEntry === 'reachable-if-T-available' &&
+              e.dependencyDebt <= proof.dependencyDebt &&
+              !e.pendingLStage &&
+              r?.status === 'checked' &&
+              [
+                'extraZ',
+                'pendingCenter',
+                'hangingS',
+                'hangingL',
+                'unclassifiedS',
+                'unclassifiedL',
+              ].every(
+                (k) =>
+                  JSON.stringify(r[k]) ===
+                  JSON.stringify(proof.resourceObligations[k]),
+              )
+            )
+              return checked;
+          }
+        }
+        const alternative = search(),
+          incomplete = spent();
+        const chosen = (!incomplete && alternative) || saved,
+          routes = saved.metrics.contourRoutes;
+        routes.selected = chosen === saved;
+        Object.assign(mark, {
+          after: base.metrics.nodes,
+          incomplete,
+          selected: chosen !== saved,
+        });
+        chosen.metrics = {
+          ...chosen.metrics,
+          nodes: base.metrics.nodes,
+          accessNodes: base.metrics.accessNodes,
+          ...(base.metrics.searchStops
+            ? { searchStops: base.metrics.searchStops }
+            : {}),
+          immediateI: mark,
+          depth: chosen.continuation.length,
+          completeDepth:
+            chosen === saved ? saved.metrics.completeDepth : path.length,
+          completedBeamDepth: saved.metrics.completedBeamDepth,
+          elapsedMs: Date.now() - started,
+          contourRoutes: routes,
+        };
+        chosen.evidence.budgetExhausted = chosen.evidence.searchIncomplete =
+          incomplete;
+        return chosen;
+      }
+
       // Save a fully checked one-lock cap before optional multi-lock preparation.
       // This is a backup, never an early return or authority to skip a saved goal.
       // Actual root enumeration establishes any competing executable cleanup I.
@@ -8766,6 +8963,278 @@
           ),
         );
       }
+
+      // Recover a completed layer that left the beam just before a clear.
+      // All inputs are charged, replayed and required to lock identically.
+      function transferScoringTail(rootNode, tail) {
+        let n = cloneNode(rootNode);
+        for (const step of tail) {
+          if (
+            stopped ||
+            now() >= deadline ||
+            base.metrics.nodes + step.witness.length >= limit
+          )
+            return;
+          base.metrics.nodes += step.witness.length;
+          const x = R.replay(n.state, step.witness);
+          if (
+            !x.valid ||
+            x.state.topOut ||
+            x.events.length !== 1 ||
+            JSON.stringify(x.events[0]) !== JSON.stringify(step.event)
+          )
+            return;
+          const count = holdCount(step);
+          const p = {
+            state: x.state,
+            event: x.events[0],
+            target: x.events[0].target,
+            witness: step.witness,
+            hold: !!count,
+            holdCount: count,
+            ...policyWitnesses(n.state),
+          };
+          n = candidateNode(p, n, n.rootIndex);
+          if (!n || n.coveredRepairDebt.length || leftIJobs(n.state.board))
+            return;
+        }
+        qualify([n]);
+        if (
+          !stopped &&
+          base.metrics.nodes < limit &&
+          now() < deadline &&
+          n.qualified &&
+          !n.cycleDebt &&
+          n.notchValid &&
+          certifiedCavities(n) &&
+          n.assessment.regionalSupport &&
+          n.assessment.maxHeight < 20 &&
+          !n.resources.violations.length &&
+          !n.resources.pendingCenter.length &&
+          n.assessment.right.entry?.status !== 'unresolved-budget'
+        )
+          return n;
+      }
+
+      // Pay the active S with the held L before the first clear instead of
+      // diverting that L to Left and then waiting for a replacement.
+      function paidSReplacement(wait) {
+        const a = options.obligationContext?.state;
+        if (
+          !wait?.resourceRepair?.waitingStage ||
+          stopped ||
+          options.openingPhase !== false ||
+          options.previous ||
+          options.constructionPrevious ||
+          options.allowHold === false ||
+          cleanupCommitment ||
+          !s.canHold ||
+          s.hold !== 'L' ||
+          s.active.type !== 'S' ||
+          !a?.account?.allocationVerified ||
+          a.account.reset?.status !== 'inactive' ||
+          a.center.pending.length ||
+          a.center.debt.length ||
+          a.safety.coveredCells.length ||
+          a.leftGoals.length ||
+          a.dPending
+        )
+          return;
+        const path = wait.path,
+          first = path[0],
+          old = cycleResources(path);
+        const center = (p) => p.event.cells.every(([x]) => x >= 4 && x < 7);
+        const pair = (p) => p.event.type === 'S' || p.event.type === 'L';
+        const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+        const closed = (n) =>
+          n.qualified &&
+          n.notchValid &&
+          !n.cycleDebt &&
+          certifiedCavities(n) &&
+          !n.coveredRepairDebt.length &&
+          n.assessment.regionalSupport &&
+          !n.resources.violations.length &&
+          [
+            'pendingCenter',
+            'hangingL',
+            'hangingS',
+            'unclassifiedL',
+            'unclassifiedS',
+          ].every((k) => !n.resources[k].length) &&
+          cycleResources(n.path).centerCompletions === 1;
+        if (
+          first.event.type !== 'L' ||
+          holdCount(first) !== 1 ||
+          !first.event.cells.every(([x]) => x < 4) ||
+          !old.tsds ||
+          !old.quads ||
+          old.leftRepairs ||
+          old.leftFoundations ||
+          old.centerCompletions ||
+          old.outstandingPocket
+        )
+          return;
+        const start = path.findIndex((p) => p.event.lines),
+          end = path.findLastIndex((p) => p.event.lines) + 1;
+        const prep = path.slice(0, start),
+          tail = path.slice(start, end);
+        if (
+          prep.filter(pair).length !== 2 ||
+          !prep.some((p) => p.event.type === 'S' && center(p)) ||
+          prep.some((p) => !pair(p) && p.event.type !== 'Z') ||
+          tail.some((p) => !p.event.lines || holdCount(p))
+        )
+          return;
+        const hit = (completedSLLayers[start - 1] || []).filter((n) => {
+          const partners = n.path.filter(pair);
+          return (
+            n.path.length === prep.length &&
+            partners.length === 2 &&
+            partners[0].event.type === 'S' &&
+            partners[1].event.type === 'L' &&
+            partners.every(center) &&
+            !holdCount(partners[0]) &&
+            holdCount(partners[1]) === 1 &&
+            n.path.every((p, i) =>
+              pair(p) ? pair(prep[i]) : same(p.event, prep[i].event),
+            ) &&
+            closed(n)
+          );
+        });
+        if (hit.length !== 1) return;
+        const before = base.metrics.nodes,
+          n = transferScoringTail(hit[0], tail);
+        if (
+          !n ||
+          !closed(n) ||
+          n.resources.extraZ !== wait.resources.extraZ ||
+          (commitment &&
+            (!coversResourceGoal(n, commitment) ||
+              !timelyReplacement(n, commitment)))
+        )
+          return;
+        const paid = cleanBest([n]);
+        if (
+          paid &&
+          !paid.resourceRepair?.waitingStage &&
+          !stopped &&
+          base.metrics.nodes < limit &&
+          now() < deadline
+        ) {
+          base.metrics.paidSCheck = {
+            before,
+            after: base.metrics.nodes,
+            selected: true,
+          };
+          return paid;
+        }
+      }
+      best = paidSReplacement(best) || best;
+
+      // If both Os were already certified on Left but lost at beam selection,
+      // see whether the scored cap line transfers without splitting Center.
+      function completeLeftPair(saved) {
+        const state = options.obligationContext?.state;
+        if (
+          !saved ||
+          stopped ||
+          options.openingPhase !== false ||
+          options.previous ||
+          options.commitment ||
+          options.constructionPrevious ||
+          cleanupCommitment ||
+          !state?.account?.allocationVerified ||
+          state.account.reset?.status !== 'inactive' ||
+          state.center.pending.length ||
+          state.center.debt.length ||
+          state.safety.coveredCells.length ||
+          state.dPending ||
+          state.leftGoals.length ||
+          s.active.type !== 'O' ||
+          s.queue[0] !== 'O' ||
+          !s.canHold ||
+          options.allowHold === false ||
+          leftIJobs(s.board)
+        )
+          return;
+        const path = saved.path,
+          first = path[0].event,
+          tail = path.slice(2);
+        const left = (p) => p.event.cells.every(([x]) => x < 4);
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const room = () =>
+          !stopped && base.metrics.nodes < limit && now() < deadline;
+        if (
+          first.type !== 'O' ||
+          first.lines ||
+          holdCount(path[0]) ||
+          !first.cells.some(([x]) => x === 3) ||
+          !first.cells.some(([x]) => x === 4) ||
+          path[1]?.event.type !== 'O' ||
+          path[1].event.lines ||
+          !left(path[1]) ||
+          holdCount(path[1]) ||
+          !saved.assessment.center.partnerDeficit ||
+          saved.coveredRepairDebt.length ||
+          new Set(assess(s.board).heights.slice(3, 7)).size !== 1 ||
+          !tail.some((p) => p.event.type === 'Z') ||
+          !tail.some(
+            (p) =>
+              p.event.type === 'T' &&
+              p.event.lines === 2 &&
+              p.event.spin === 'full',
+          ) ||
+          !tail.every(
+            ({ event: e }) =>
+              (e.type === 'Z' && e.cells.every(([x]) => x >= 8) && !e.lines) ||
+              (e.type === 'T' && e.lines === 2 && e.spin === 'full'),
+          ) ||
+          !room()
+        )
+          return;
+        const pool = completedSLLayers[1] || [];
+        const roots = pool.filter(
+          (n) =>
+            n.qualified &&
+            n.continuationChecked &&
+            n.path.length === 2 &&
+            n.path.every(
+              (p) =>
+                p.event.type === 'O' &&
+                left(p) &&
+                !p.event.lines &&
+                !holdCount(p),
+            ) &&
+            certifiedCavities(n) &&
+            !n.cycleDebt &&
+            !n.coveredRepairDebt.length &&
+            !leftIJobs(n.state.board),
+        );
+        const mark = (base.metrics.compactTwin = {
+          roots: roots.length,
+          before: base.metrics.nodes,
+          selected: false,
+        });
+        if (roots.length !== 1) return;
+        const n = transferScoringTail(roots[0], tail);
+        if (
+          !n ||
+          n.assessment.center.partnerDeficit ||
+          n.assessment.sealed > saved.assessment.sealed ||
+          n.rank.slice(0, 3).some((v, i) => v < saved.rank[i]) ||
+          n.rank[3] <= saved.rank[3] ||
+          !same(resourceFacts(n.resources), resourceFacts(saved.resources))
+        )
+          return;
+        const paid = cleanBest([n]);
+        if (paid && !paid.resourceRepair?.waitingStage && room()) {
+          mark.after = base.metrics.nodes;
+          mark.selected = true;
+          return paid;
+        }
+      }
+      best = completeLeftPair(best) || best;
+
       // A rejected endpoint does not complete other budget-truncated proofs.
       // Classify abstention only; a certified best move below remains unchanged.
       const searchIncomplete = Boolean(
