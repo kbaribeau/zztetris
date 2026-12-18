@@ -142,3 +142,32 @@ test('6–3 UI: stale/invalid replies and watchdog cannot leak targets or disabl
     assert(!g.element('[data-action="HD"]').disabled);
   });
 });
+
+test('6–3 coach: a closer average skyline cannot justify the literal O bridge over two holes', () => {
+  const board = R.emptyBoard();
+  board.splice(36, 4, 'JJJJJJ....', 'JJJJJJ....', 'JJJJJJ...L', 'JJJJJJ...L');
+  const root = state(board, 'O', ['I', 'T', 'J', 'L', 'S', 'Z']);
+  const flat = R.replay(root, ['R', 'R', 'R', 'HD']);
+  const bridge = R.replay(root, ['R', 'R', 'R', 'R', 'HD']);
+  for (const replay of [flat, bridge]) {
+    assert(replay.valid);
+    assert.equal(replay.events.length, 1);
+    assert.equal(replay.events[0].type, 'O');
+    assert.equal(replay.events[0].lines, 0);
+    assert(C.validLayout(replay.state));
+  }
+  const heights = (s) =>
+    [7, 8, 9].map((x) => {
+      const y = s.board.findIndex((row) => row[x] !== '.');
+      return y < 0 ? 0 : 40 - y;
+    });
+  assert.deepEqual(heights(flat.state), [2, 2, 2]);
+  assert.deepEqual(heights(bridge.state), [0, 4, 4]);
+  const a = C.features(flat.state),
+    b = C.features(bridge.state);
+  assert.equal(a.peak, b.peak);
+  assert(b.balance < a.balance);
+  assert.equal(a.holes, 0);
+  assert.equal(b.holes, 2);
+  assert(a.cost < b.cost);
+});
