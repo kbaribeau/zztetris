@@ -108,7 +108,7 @@
             ? `${advice.reason} Play ${advice.target.type}: ${advice.path[0].join(' → ')}`
             : advice
               ? `No checked advice (${advice.reason}). Manual practice remains available.`
-              : 'Checking a public two-lock continuation…'
+              : 'Checking a public continuation…'
         : 'Coaching paused: column 7 contains settled blocks. Manual play remains enabled. No repair advice.';
     document
       .querySelectorAll('[data-action]')

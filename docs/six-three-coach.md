@@ -6,7 +6,7 @@ rules. Column 7 must be empty in the settled board. Empty and partial banks
 are valid. Blockage suppresses advice, never manual controls; restoration
 re-enables normal advice, not a repair mode.
 
-Every recommendation contains two native replay-checked locks using only the
+Every recommendation contains six native replay-checked locks using only the
 current active piece, Hold and at most six visible previews. A clear is allowed
 only when the locked I's four actual cells occupy column 7 and match all four
 pre-clear removed rows. Smaller clears, spins, off-well quads and top-out are
@@ -14,11 +14,15 @@ rejected. The client binds advice to the current public request, independently
 replays it, discards stale replies and terminates a stalled Worker after 6.5s.
 
 The initial ranking compares checked endpoints using holes, absolute height,
-relative mean bank height, roughness and deep pits. The number of checked legal
-next placements breaks equal-cost ties. It does not reward elapsed time or
+relative mean bank height, roughness and deep pits. Stable enumeration order breaks equal-cost ties. It does not reward elapsed time or
 an earlier clear in isolation. The weights are an engineering hypothesis,
-not proof of sustained play. Search is bounded at 12,000 combined enumeration-node and verification-action units, with a 4,000-node root allocation and six root
-branches. Incomplete enumeration is reported separately from returned advice.
+not proof of sustained play. Search is bounded at 90,000 combined enumeration-node and verification-action
+units, with a 4,000-node root allocation, eight retained endpoints and a six-lock
+public horizon. Duplicate endpoints retain board, pose, Hold, queue order,
+stream cursor and rules; action-count revision alone does not change future
+reachability. Each depth has a reserved share of remaining work. No shorter
+partial plan is returned as a completed six-lock result. A two-lock diagnostic
+option uses the same search and budget for comparison. Incomplete enumeration is reported separately from returned advice.
 Client replay validation is additional bounded verification, not search.
 
 Advice is experimental and may abstain. Moving a piece triggers a fresh

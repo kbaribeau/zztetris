@@ -52,7 +52,7 @@ test('6–3 coach: surplus I can build a bank with native replay and no fabricat
   assert.equal(v.events[0].lines, 0);
   assert(v.events[0].cells.every(([x]) => x !== 6));
   assert(C.validLayout(v.state));
-  assert(a.metrics.nodes + a.metrics.replayActions <= 12000);
+  assert(a.metrics.nodes + a.metrics.replayActions <= C.DEFAULTS.maxNodes);
   assert.equal(JSON.stringify(s), original);
   assert(!C.check(s, { ...a, path: a.path.slice(0, 1) }).valid);
   assert(!C.check({ ...s, hold: 'T' }, a).valid);
@@ -91,10 +91,11 @@ test('6–3 coach: a literal skim witness cannot be admitted', () => {
   const a = {
     ...root,
     binding: JSON.stringify(C.publicState(s)),
-    path: [w],
+    horizon: 2,
+    path: [w, ['HD']],
     target: v.events[0].target,
   };
-  assert(!C.check(s, a).valid);
+  assert.equal(C.check(s, a).reason, 'illegal-or-disallowed-lock');
 });
 
 test('6–3 UI: stale/invalid replies and watchdog cannot leak targets or disable manual play', async () => {
@@ -170,4 +171,32 @@ test('6–3 coach: a closer average skyline cannot justify the literal O bridge 
   assert.equal(a.holes, 0);
   assert.equal(b.holes, 2);
   assert(a.cost < b.cost);
+});
+
+test('6–3 horizon: six checked public locks never consult hidden tail fields', () => {
+  const s = state();
+  const a = C.decide(s);
+  assert.equal(a.horizon, 6);
+  assert.equal(a.path.length, 6);
+  assert.equal(a.metrics.completedDepth, 6);
+  assert(C.check(s, a).valid);
+  assert.deepEqual(
+    C.decide({ ...s, seed: 1, future: ['Z', 'Z', 'Z'], hiddenQueue: ['T'] }),
+    a,
+  );
+  assert(!C.check(s, { ...a, horizon: 7 }).valid);
+  assert(!C.check(s, { ...a, path: a.path.slice(0, 5) }).valid);
+  const short = C.decide(state(R.emptyBoard(), 'I', ['O']));
+  assert.equal(short.kind, 'abstain');
+  assert(short.metrics.completedDepth < 6);
+  assert.equal(C.decide(s, { depth: 7 }).reason, 'invalid-horizon');
+});
+
+test('6–3 horizon: matched two-lock control uses the same bounded policy and exact proof length', () => {
+  const s = state(),
+    a = C.decide(s, { depth: 2 });
+  assert.equal(a.horizon, 2);
+  assert.equal(a.path.length, 2);
+  assert(C.check(s, a).valid);
+  assert(a.metrics.nodes + a.metrics.replayActions <= C.DEFAULTS.maxNodes);
 });

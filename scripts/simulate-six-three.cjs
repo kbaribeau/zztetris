@@ -108,7 +108,7 @@ function run(protocolFile, directory) {
     protocol.rules !== R.PROFILE.id ||
     protocol.search.rootNodes !== C.DEFAULTS.rootNodes ||
     protocol.search.beam !== C.DEFAULTS.beam ||
-    protocol.search.depth !== 2
+    ![2, 6].includes(protocol.search.depth)
   )
     throw Error('Protocol/engine mismatch');
   fs.mkdirSync(directory);
@@ -145,6 +145,7 @@ function run(protocolFile, directory) {
       nodes: 0,
       replayActions: 0,
       abstention: null,
+      latenciesMs: [],
     };
     while (row.locks < protocol.episode.maxLocks) {
       if (Date.now() >= end) {
@@ -153,12 +154,17 @@ function run(protocolFile, directory) {
       }
       const start = Date.now(),
         request = C.publicState(s),
-        advice = C.decide(request, { maxNodes: protocol.search.maxNodes });
+        advice = C.decide(request, {
+          maxNodes: protocol.search.maxNodes,
+          depth: protocol.search.depth,
+        });
+      const elapsed = Date.now() - start;
+      row.latenciesMs.push(elapsed);
       row.decisions++;
       row.nodes += advice.metrics.nodes;
       row.replayActions += advice.metrics.replayActions;
       if (advice.metrics.incompleteEnumerations) row.cappedDecisions++;
-      if (Date.now() - start > protocol.search.workerWatchdogMs) {
+      if (elapsed > protocol.search.workerWatchdogMs) {
         row.stop = 'watchdog';
         break;
       }
@@ -196,6 +202,7 @@ function run(protocolFile, directory) {
         JSON.stringify({
           request,
           advice,
+          elapsedMs: elapsed,
           event,
           reveals,
           after: C.publicState(s),

@@ -7,7 +7,12 @@
   else root.SixThreeCoach = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (R) {
   'use strict';
-  const DEFAULTS = Object.freeze({ maxNodes: 12000, rootNodes: 4000, beam: 6 });
+  const DEFAULTS = Object.freeze({
+    maxNodes: 90000,
+    rootNodes: 4000,
+    beam: 8,
+    depth: 6,
+  });
   const validLayout = (s) => s.board.every((row) => row[6] === '.');
   function eligibleClear(e) {
     if (
@@ -115,7 +120,10 @@
       state.topOut ||
       advice?.binding !== binding(state) ||
       !Array.isArray(advice.path) ||
-      advice.path.length !== 2
+      !Number.isSafeInteger(advice.horizon) ||
+      advice.horizon < 2 ||
+      advice.horizon > 6 ||
+      advice.path.length !== advice.horizon
     )
       return { valid: false, reason: 'root-or-binding' };
     const events = [];
@@ -138,7 +146,8 @@
   }
   function decide(input, options = {}) {
     const state = publicState(input),
-      maxNodes = options.maxNodes ?? DEFAULTS.maxNodes;
+      maxNodes = options.maxNodes ?? DEFAULTS.maxNodes,
+      depth = options.depth ?? DEFAULTS.depth;
     const metrics = {
       nodes: 0,
       replayActions: 0,
@@ -146,6 +155,8 @@
       incompleteEnumerations: 0,
       legalRootOptions: 0,
       checkedRootBranches: 0,
+      completedDepth: 0,
+      requestedDepth: depth,
     };
     const abstain = (reason) => ({ kind: 'abstain', reason, metrics });
     if (
@@ -157,9 +168,11 @@
     )
       return abstain('invalid-or-terminal');
     if (!validLayout(state)) return abstain('blocked-well');
+    if (!Number.isSafeInteger(depth) || depth < 2 || depth > 6)
+      return abstain('invalid-horizon');
     if (!Number.isSafeInteger(maxNodes) || maxNodes < 1)
       return abstain('budget');
-    const reserve = 200;
+    const reserve = depth * 200;
     function enumerate(s, limit) {
       const allowance = Math.min(
         limit,
@@ -183,40 +196,81 @@
       return abstain(
         metrics.incompleteEnumerations ? 'bounded-no-route' : 'no-legal-route',
       );
-    const beam = roots.slice(0, DEFAULTS.beam);
-    let best = null;
-    for (let i = 0; i < beam.length; i++) {
-      const first = beam[i];
-      const children = enumerate(
-        first.state,
-        Math.floor(
-          (maxNodes - metrics.nodes - metrics.replayActions - reserve) /
-            (beam.length - i),
-        ),
+    // Post-lock revision counts witness actions, not future physical possibilities.
+    // Keep exact board, pose, Hold and public stream order when merging endpoints.
+    const endpointKey = (s) =>
+      JSON.stringify([
+        s.rules,
+        s.board,
+        s.active,
+        s.hold,
+        s.canHold,
+        s.queue,
+        s.streamCursor,
+        s.topOut,
+      ]);
+    const prune = (nodes) => {
+      const seen = new Set();
+      return nodes
+        .sort((a, b) => a.assessment.cost - b.assessment.cost)
+        .filter((n) => {
+          const key = endpointKey(n.state);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, DEFAULTS.beam);
+    };
+    let beam = prune(
+      roots.map((p) => ({
+        state: p.state,
+        path: [p.witness],
+        first: p,
+        assessment: p.assessment,
+      })),
+    );
+    metrics.completedDepth = 1;
+    for (let level = 1; level < depth; level++) {
+      const next = [];
+      const levelBudget = Math.floor(
+        (maxNodes - metrics.nodes - metrics.replayActions - reserve) /
+          (depth - level),
       );
-      if (!children.length) continue;
-      metrics.checkedRootBranches++;
-      const child = children[0],
-        path = [first.witness, child.witness];
-      const candidate = {
+      const levelStart = metrics.nodes;
+      for (let i = 0; i < beam.length; i++) {
+        const parent = beam[i];
+        const children = enumerate(
+          parent.state,
+          Math.floor(
+            Math.max(0, levelBudget - (metrics.nodes - levelStart)) /
+              (beam.length - i),
+          ),
+        );
+        if (level === 1 && children.length) metrics.checkedRootBranches++;
+        for (const child of children)
+          next.push({
+            state: child.state,
+            path: [...parent.path, child.witness],
+            first: parent.first,
+            assessment: child.assessment,
+          });
+      }
+      if (!next.length) return abstain('bounded-no-public-continuation');
+      beam = prune(next);
+      metrics.completedDepth = level + 1;
+    }
+    const selected = beam[0];
+    const best = {
+      advice: {
         kind: 'supported',
         binding: binding(state),
-        path,
-        target: first.target,
-        features: child.assessment,
-        rootFeatures: first.assessment,
-        reachableNextOptions: children.length,
-      };
-      const cost = child.assessment.cost;
-      if (
-        !best ||
-        cost < best.cost ||
-        (cost === best.cost &&
-          children.length > best.advice.reachableNextOptions)
-      )
-        best = { cost, advice: candidate };
-    }
-    if (!best) return abstain('bounded-no-two-lock-continuation');
+        horizon: depth,
+        path: selected.path,
+        target: selected.first.target,
+        features: selected.assessment,
+        rootFeatures: selected.first.assessment,
+      },
+    };
     const units = best.advice.path.flat().length;
     if (metrics.nodes + metrics.replayActions + units > maxNodes)
       return abstain('validation-budget');
@@ -226,8 +280,7 @@
     return {
       ...best.advice,
       metrics,
-      reason:
-        'Balance the banks while preserving headroom and reachable placements. Two public locks checked; long-term play is not guaranteed.',
+      reason: `Balance the banks while preserving headroom and reachable placements. ${depth} public locks checked; long-term play is not guaranteed.`,
     };
   }
   return Object.freeze({
