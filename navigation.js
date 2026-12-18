@@ -16,6 +16,7 @@
     ['grav', 'grav.html'],
     ['pc', 'pc.html'],
     ['ST lab', 'st-lab.html'],
+    ['6–3 Lab', 'six-three.html'],
   ];
   for (const [label, href] of entries) {
     const entry = document.createElement(href ? 'a' : 'button');
