@@ -106,7 +106,7 @@
       action === 'SD' ? sdr : das,
     );
   }
-  const api = { paintCell, miniature, settings, bag, repeat };
+  const api = { colors, paintCell, miniature, settings, bag, repeat };
   if (typeof module === 'object') module.exports = api;
   else root.LabPlayer = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

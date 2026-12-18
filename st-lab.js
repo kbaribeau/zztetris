@@ -424,7 +424,7 @@
       for (const cell of row) {
         const square = document.createElement('span');
         square.setAttribute('aria-hidden', 'true');
-        square.style.backgroundColor = colors[cell] || '#141414';
+        square.style.backgroundColor = LabPlayer.colors[cell] || '#141414';
         grid.append(square);
       }
     box.append(caption, grid);
