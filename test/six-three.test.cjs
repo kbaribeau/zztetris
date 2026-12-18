@@ -66,5 +66,66 @@ test('6–3: real page enables manual inputs without loading ST coach', () =>
     g.element('[data-action="HD"]').click();
     assert.ok(!g.element('[data-action="L"]').disabled);
     g.element('#new').click();
-    assert.match(g.element('#lines').textContent, /Manual lines: 0/);
+    assert.equal(g.element('#lines').textContent, '0');
   }));
+
+test('6–3 and ST: actual pages share fixed-input movement, Hold, rotation, lock, undo and reset', async () => {
+  await withPage('st-lab.html', {}, async (st) => {
+    await withPage('six-three.html', {}, (six) => {
+      st.window.Math.random = six.window.Math.random = () => 0.5;
+      st.element('#st-fixture').value = 'empty';
+      st.element('#st-fixture').dispatchEvent(new st.window.Event('change'));
+      six.element('#new').click();
+      const canonical = (s) =>
+        JSON.parse(
+          JSON.stringify(
+            Object.fromEntries(
+              [
+                'rules',
+                'board',
+                'active',
+                'hold',
+                'canHold',
+                'queue',
+                'streamCursor',
+                'topOut',
+              ].map((k) => [k, s[k]]),
+            ),
+          ),
+        );
+      const check = () =>
+        assert.deepEqual(
+          canonical(six.window.SixThree.snapshot()),
+          canonical(st.window.stLab.snapshot()),
+        );
+      check();
+      for (const code of [
+        'ShiftLeft',
+        'ShiftLeft',
+        'KeyC',
+        'ArrowLeft',
+        'KeyZ',
+        'Space',
+        'ArrowRight',
+        'KeyX',
+        'Space',
+        'KeyT',
+        'Space',
+        'KeyR',
+      ]) {
+        for (const g of [st, six]) {
+          g.key('keydown', code);
+          g.key('keyup', code);
+        }
+        check();
+      }
+      for (const g of [st, six]) {
+        g.key('keydown', 'ArrowRight');
+        g.clock.tick(240);
+        g.key('keyup', 'ArrowRight');
+      }
+      check();
+      assert.equal(six.window.STPlanner, undefined);
+    });
+  });
+});

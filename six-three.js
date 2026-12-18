@@ -14,72 +14,78 @@
     return;
   }
   root.SixThree = api;
-  const canvas = document.querySelector('canvas'),
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('b'),
     ctx = canvas.getContext('2d');
+  const { keys, das, arr, sdr } = LabPlayer.settings(localStorage);
+  root.DAS = das;
   let state,
-    bag = [],
-    lines = 0;
+    future = [],
+    cursor = 0,
+    lines = 0,
+    locks = 0,
+    history = [],
+    turnStart;
+  const repeating = new Map();
   function drawPiece() {
-    if (!bag.length) {
-      bag = [...'IJLOSTZ'];
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [bag[i], bag[j]] = [bag[j], bag[i]];
-      }
-    }
-    return bag.pop();
+    if (cursor >= future.length) future.push(...LabPlayer.bag());
+    return future[cursor++];
   }
   function refill() {
-    while (state.queue.length < 7) state.queue.push(drawPiece());
+    while (state.queue.length < 6) state.queue.push(drawPiece());
   }
   function reset() {
-    bag = [];
+    stopRepeating();
+    future = [];
+    cursor = 0;
     lines = 0;
-    state = R.createState({ rules: R.LEGACY_PROFILE.id, active: drawPiece() });
+    locks = 0;
+    history = [];
+    turnStart = null;
+    state = R.createState({
+      rules: R.PROFILE.id,
+      active: drawPiece(),
+      streamCursor: 1,
+    });
     refill();
     render();
   }
-  const colors = {
-    I: '#56d9ed',
-    O: '#ffda60',
-    T: '#c89afa',
-    S: '#8cdc83',
-    Z: '#fa8c8c',
-    J: '#88aafa',
-    L: '#ffb873',
-  };
-  function cell(x, y, color) {
-    if (y < 20) return;
-    ctx.fillStyle = color;
-    ctx.fillRect(x * 26 + 1, (y - 20) * 26 + 1, 24, 24);
-  }
   function render() {
-    ctx.fillStyle = '#101522';
-    ctx.fillRect(0, 0, 260, 520);
-    ctx.fillStyle = '#263949';
-    ctx.fillRect(156, 0, 26, 520);
-    state.board.forEach((row, y) =>
-      [...row].forEach((t, x) => {
-        if (t !== '.') cell(x, y, colors[t] || '#aaa');
-      }),
-    );
-    if (state.active && !state.topOut) {
+    ctx.clearRect(0, 0, 200, 440);
+    // Only the 6–3 well is marked; ST strategy regions are not inherited.
+    ctx.fillStyle = '#242b25';
+    ctx.fillRect(120, 0, 20, 440);
+    state.board.forEach((row, y) => {
+      if (y < 18) return;
+      [...row].forEach((type, x) => {
+        if (type !== '.') LabPlayer.paintCell(ctx, x, y - 18, type);
+      });
+    });
+    if (state.active) {
       let ghost = state;
-      while (true) {
+      for (let i = 0; i < 40; i++) {
         const next = R.move(ghost, 'SD');
         if (next === ghost) break;
         ghost = next;
       }
-      R.cells(ghost.active).forEach(([x, y]) => cell(x, y, '#485567'));
-      R.cells(state.active).forEach(([x, y]) =>
-        cell(x, y, colors[state.active.type]),
-      );
+      R.cells(ghost.active).forEach(([x, y]) => {
+        if (y >= 18)
+          LabPlayer.paintCell(ctx, x, y - 18, ghost.active.type, 20, true);
+      });
+      R.cells(state.active).forEach(([x, y]) => {
+        if (y >= 18) LabPlayer.paintCell(ctx, x, y - 18, state.active.type);
+      });
     }
-    document.querySelector('#supply').textContent =
-      `Hold: ${state.hold || 'empty'} · Next: ${state.queue.slice(0, 6).join(' ')}`;
-    document.querySelector('#lines').textContent =
-      `Manual lines: ${lines} (not milestone credit)`;
-    document.querySelector('#status').textContent = state.topOut
+    LabPlayer.miniature($('h'), [state.hold], R);
+    LabPlayer.miniature($('n'), state.queue.slice(0, 6), R);
+    $('h').setAttribute('aria-label', `Held piece: ${state.hold || 'none'}`);
+    $('n').setAttribute('aria-label', `Next pieces: ${state.queue.join(' ')}`);
+    $('hold-state').textContent =
+      !state.topOut && state.active ? 'Unlimited swaps' : 'Unavailable';
+    $('lines').textContent = lines;
+    $('pieces').textContent = locks;
+    $('undo').disabled = !history.length;
+    $('status').textContent = state.topOut
       ? 'Game over. Start a new run.'
       : validLayout(state)
         ? 'Column 7 open · General coach not built yet. Manual practice is ready.'
@@ -87,42 +93,88 @@
     document
       .querySelectorAll('[data-action]')
       .forEach((b) => (b.disabled = state.topOut));
-    // A future ordinary coach may be called only through this layout gate.
     recommendation(state, null);
   }
   function input(action) {
+    if (action === 'RESET') {
+      reset();
+      return;
+    }
+    if (action === 'UNDO') {
+      const saved = history.pop();
+      if (saved) {
+        ({ state, cursor, lines, locks } = saved);
+        turnStart = null;
+        render();
+      }
+      return;
+    }
     if (state.topOut) return;
     const next = R.move(state, action);
     if (next === state) return;
+    if (!turnStart)
+      turnStart = {
+        state: JSON.parse(JSON.stringify(state)),
+        cursor,
+        lines,
+        locks,
+      };
     state = next;
-    if (state.lastEvent) lines += state.lastEvent.lines;
+    if (action === 'HD') {
+      history.push(turnStart);
+      if (history.length > 100) history.shift();
+      turnStart = null;
+      lines += state.lastEvent?.lines || 0;
+      locks++;
+    }
     refill();
     render();
   }
   document
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
-  document.querySelector('#new').addEventListener('click', reset);
-  const keys = {
-    ArrowLeft: 'L',
-    ArrowRight: 'R',
-    ArrowDown: 'SD',
-    ArrowUp: 'CW',
-    KeyX: 'CW',
-    KeyZ: 'CCW',
-    Space: 'HD',
-    ShiftLeft: 'HOLD',
-    KeyC: 'HOLD',
-  };
-  document.addEventListener('keydown', (e) => {
-    if (e.target.closest('button,a,input,select,textarea')) return;
-    if (keys[e.code]) {
-      e.preventDefault();
-      if (!e.repeat || ['L', 'R', 'SD'].includes(keys[e.code]))
-        input(keys[e.code]);
+  $('new').addEventListener('click', reset);
+  $('undo').addEventListener('click', () => input('UNDO'));
+  $('controls').textContent =
+    Object.entries(keys)
+      .map(([key, action]) => `${key}: ${action.toLowerCase()}`)
+      .join(' · ') + ' · Set bindings in Game Settings.';
+  function stopRepeating() {
+    for (const timer of repeating.values()) {
+      clearTimeout(timer.timeout);
+      clearInterval(timer.interval);
+    }
+    repeating.clear();
+  }
+  document.addEventListener('keydown', (event) => {
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      STBinding.textEntry(event.target) ||
+      event.target.closest?.('button,a,summary,[role="button"],.lab-phase')
+    )
+      return;
+    const action = keys[event.code];
+    if (!action) return;
+    event.preventDefault();
+    if (event.repeat || repeating.has(event.code)) return;
+    input(action);
+    if (['L', 'R', 'SD'].includes(action))
+      LabPlayer.repeat(repeating, event.code, action, input, { arr, sdr, das });
+  });
+  document.addEventListener('keyup', (event) => {
+    const token = repeating.get(event.code);
+    if (token) {
+      clearTimeout(token.timeout);
+      clearInterval(token.interval);
+      repeating.delete(event.code);
     }
   });
+  window.addEventListener('blur', stopRepeating);
+  window.addEventListener('pagehide', stopRepeating);
   root.ctrlsPopup = () =>
     window.open('controls.html', 'popup', 'width=1200,height=800');
+  api.snapshot = () => JSON.parse(JSON.stringify(state));
   reset();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

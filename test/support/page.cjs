@@ -48,6 +48,7 @@ const files = [
     'st-resource-search.js',
     'st-binding.js',
     'st-lab.js',
+    'lab-player.js',
     'st-rules.js',
     'st-bag.js',
     'st-fixtures.js',
