@@ -69,6 +69,7 @@ const files = [
     'st-structure.js',
     'training-settings.js',
     'styles/st-lab.css',
+    'styles/six-three.css',
     'navigation.js',
     'styles/navigation.css',
     'styles/zztetris.css',

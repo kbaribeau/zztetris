@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>6–3 Practice Lab</title>
+    <link rel="stylesheet" href="styles/navigation.css" />
+    <link rel="stylesheet" href="styles/six-three.css" />
+  </head>
+  <body>
+    <nav aria-label="Main navigation"></nav>
+    <main>
+      <h1>6–3 Practice Lab</h1>
+      <p>Build columns 1–6 and 8–10. Keep column 7 open.</p>
+      <p id="status" role="status"></p>
+      <div class="practice">
+        <canvas
+          width="260"
+          height="520"
+          aria-label="Ten-column practice board; column 7 is highlighted"
+        ></canvas>
+        <section>
+          <p id="supply"></p>
+          <p id="lines"></p>
+          <div class="buttons">
+            <button data-action="L">Left</button
+            ><button data-action="R">Right</button
+            ><button data-action="SD">Down</button
+            ><button data-action="CCW">Rotate left</button
+            ><button data-action="CW">Rotate right</button
+            ><button data-action="HOLD">Hold</button
+            ><button data-action="HD">Hard drop</button>
+          </div>
+          <button id="new">New run</button>
+          <p id="controls" tabindex="-1">
+            Arrows move/rotate. Z rotates left, X rotates right, Space drops, C
+            or Shift holds. One Hold per lock. No gravity; take your time.
+          </p>
+          <p>
+            Manual first slice. No recommendations, imports, saved runs or
+            100-line milestone evaluation yet. New runs start empty; this run
+            cannot switch to ST.
+          </p>
+        </section>
+      </div>
+    </main>
+    <script src="st-rules.js"></script>
+    <script src="six-three.js"></script>
+    <script src="navigation.js"></script>
+  </body>
+</html>

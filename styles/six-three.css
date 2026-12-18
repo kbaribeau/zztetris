@@ -1,0 +1,54 @@
+body {
+  margin: 0;
+  background: #101522;
+  color: #eef4fb;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+main {
+  max-width: 800px;
+  margin: auto;
+  padding: 16px;
+}
+.practice {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+canvas {
+  width: 260px;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #667;
+}
+section {
+  flex: 1;
+  min-width: 0;
+}
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+button {
+  min-height: 44px;
+  padding: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+#new {
+  margin-top: 16px;
+}
+#status {
+  min-height: 3em;
+}
+@media (max-width: 550px) {
+  .practice {
+    flex-direction: column;
+    align-items: center;
+  }
+  section {
+    width: 100%;
+  }
+}
