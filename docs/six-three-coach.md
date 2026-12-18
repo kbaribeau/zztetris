@@ -51,3 +51,23 @@ The milestone remains **20/20 from empty, each earning 100 eligible lines via
 25 column-7 Tetrises**. Abstentions, incomplete runs and safety caps do not pass.
 Passing unit tests or a short browser trace does not meet this milestone.
 No merge or deployment is implied by this development branch.
+
+## First longer-horizon comparison
+
+On the twenty development seeds frozen before tuning (2026121801–2026121820),
+the six-lock build reached the 100-line cap in all twenty games: 500 actual
+column-7 I Tetrises and 5,065 native replay-verified locks. The original two-lock
+12,000-unit baseline scored 504 lines and the same-search two-lock 90,000-unit
+control scored 560; neither completed the target. The six-lock build scored
+2,000 lines with twenty wins against each control, no losses or prohibited
+clears. The lower quartile including ties was 100 lines; all twenty results
+were capped at that value.
+
+Cloud advice latency was median 130 ms / p95 176 ms / max 477 ms, versus median 21 ms / p95
+43 ms for the same-budget two-lock control. Twelve of 5,065 six-lock decisions
+had incomplete placement enumerations; every returned path was checked in
+full. This is a finite development-cohort result, not an unseen-seed test,
+indefinite-play guarantee or player-device latency promise. No ranking weights
+were tuned during these runs. The historical baseline also differs in work
+allowance and beam structure; use the matched 90,000-unit control when assessing
+lookahead depth.

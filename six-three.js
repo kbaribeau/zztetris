@@ -114,7 +114,7 @@
       .querySelectorAll('[data-action]')
       .forEach((b) => (b.disabled = state.topOut));
     $('milestone').textContent = milestoneClean
-      ? `Eligible lines: ${eligibleLines} · ${eligibleLines / 4} column-7 Tetrises. This coach has not passed the 20/20 milestone.`
+      ? `Eligible lines: ${eligibleLines} · ${eligibleLines / 4} column-7 Tetrises. Practice target: 100 eligible lines.`
       : 'This run is milestone-ineligible after a disallowed clear; manual play and restored-layout advice remain available.';
     $('coach-toggle').textContent = coachEnabled ? 'Advice ON' : 'Advice OFF';
     $('coach-toggle').setAttribute('aria-pressed', String(coachEnabled));
