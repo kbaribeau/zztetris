@@ -47,6 +47,12 @@
               height="440"
               aria-label="Ten-column practice board; column 7 is highlighted"
             ></canvas>
+            <svg
+              id="six-target"
+              width="200"
+              height="440"
+              aria-label="Checked placement target"
+            ></svg>
           </div>
           <div class="lab-session-counters">
             <div class="lab-session-counter">
@@ -70,16 +76,18 @@
         </div>
       </div>
       <section class="lab-advice" aria-label="6–3 coaching status">
+        <button id="coach-toggle" aria-pressed="true">Advice ON</button>
         <p id="status" role="status"></p>
+        <p id="milestone" class="lab-note"></p>
         <p class="lab-note">
           Zero gravity · SRS+ · unlimited Hold swaps · manual hard-drop locking.
           Gray outline: hard-drop ghost. Column 7 is highlighted. Only settled
           blocks pause coaching; manual play always remains available.
         </p>
         <p class="lab-note">
-          General 6–3 coach not built yet. Lines are manual totals, not
-          milestone credit. No imports or saved runs in this slice; this run
-          cannot switch to ST.
+          Experimental bank-balance coach; not validated for the 20/20
+          milestone. Lines are manual totals, not milestone credit. No imports
+          or saved runs in this slice; this run cannot switch to ST.
         </p>
       </section>
       <section class="lab-controls" aria-label="Play controls">
@@ -102,6 +110,7 @@
     <script src="st-rules.js"></script>
     <script src="st-binding.js"></script>
     <script src="lab-player.js"></script>
+    <script src="six-three-coach.js"></script>
     <script src="six-three.js"></script>
     <script src="navigation.js"></script>
   </body>

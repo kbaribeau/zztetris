@@ -3,3 +3,10 @@
   font-size: 17px;
   margin: 12px 0;
 }
+
+#six-target {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}

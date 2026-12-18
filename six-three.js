@@ -3,7 +3,11 @@
   'use strict';
   const R =
     typeof module === 'object' ? require('./st-rules.js') : root.STRules;
-  const validLayout = (state) => state.board.every((row) => row[6] === '.');
+  const C =
+    typeof module === 'object'
+      ? require('./six-three-coach.js')
+      : root.SixThreeCoach;
+  const validLayout = C.validLayout;
   function recommendation(state, coach) {
     if (!validLayout(state) || state.topOut || !coach) return null;
     return coach(state);
@@ -25,7 +29,14 @@
     lines = 0,
     locks = 0,
     history = [],
-    turnStart;
+    turnStart,
+    eligibleLines = 0,
+    milestoneClean = true,
+    advice = null,
+    worker = null,
+    watchdog = null,
+    requestId = 0,
+    coachEnabled = true;
   const repeating = new Map();
   function drawPiece() {
     if (cursor >= future.length) future.push(...LabPlayer.bag());
@@ -39,6 +50,8 @@
     future = [];
     cursor = 0;
     lines = 0;
+    eligibleLines = 0;
+    milestoneClean = true;
     locks = 0;
     history = [];
     turnStart = null;
@@ -48,6 +61,7 @@
       streamCursor: 1,
     });
     refill();
+    requestAdvice();
     render();
   }
   function render() {
@@ -88,12 +102,43 @@
     $('status').textContent = state.topOut
       ? 'Game over. Start a new run.'
       : validLayout(state)
-        ? 'Column 7 open · General coach not built yet. Manual practice is ready.'
+        ? !coachEnabled
+          ? 'Advice off. Manual practice is ready.'
+          : advice?.kind === 'supported'
+            ? `${advice.reason} Play ${advice.target.type}: ${advice.path[0].join(' → ')}`
+            : advice
+              ? `No checked advice (${advice.reason}). Manual practice remains available.`
+              : 'Checking a public two-lock continuation…'
         : 'Coaching paused: column 7 contains settled blocks. Manual play remains enabled. No repair advice.';
     document
       .querySelectorAll('[data-action]')
       .forEach((b) => (b.disabled = state.topOut));
-    recommendation(state, null);
+    $('milestone').textContent = milestoneClean
+      ? `Eligible lines: ${eligibleLines} · ${eligibleLines / 4} column-7 Tetrises. This coach has not passed the 20/20 milestone.`
+      : 'This run is milestone-ineligible after a disallowed clear; manual play and restored-layout advice remain available.';
+    $('coach-toggle').textContent = coachEnabled ? 'Advice ON' : 'Advice OFF';
+    $('coach-toggle').setAttribute('aria-pressed', String(coachEnabled));
+    $('six-target').replaceChildren();
+    if (advice?.kind === 'supported' && coachEnabled && validLayout(state)) {
+      for (const [x, y] of R.cells(advice.target)) {
+        if (y < 18) continue;
+        const rect = document.createElementNS(
+          'http://www.w3.org/2000/svg',
+          'rect',
+        );
+        for (const [k, v] of Object.entries({
+          x: x * 20 + 2,
+          y: (y - 18) * 20 + 2,
+          width: 16,
+          height: 16,
+          fill: 'none',
+          stroke: '#ffc85b',
+          'stroke-width': 3,
+        }))
+          rect.setAttribute(k, String(v));
+        $('six-target').append(rect);
+      }
+    }
   }
   function input(action) {
     if (action === 'RESET') {
@@ -103,8 +148,12 @@
     if (action === 'UNDO') {
       const saved = history.pop();
       if (saved) {
-        ({ state, cursor, lines, locks } = saved);
+        const cleanBeforeUndo = milestoneClean;
+        ({ state, cursor, lines, locks, eligibleLines, milestoneClean } =
+          saved);
+        milestoneClean = cleanBeforeUndo && milestoneClean;
         turnStart = null;
+        requestAdvice();
         render();
       }
       return;
@@ -118,6 +167,8 @@
         cursor,
         lines,
         locks,
+        eligibleLines,
+        milestoneClean,
       };
     state = next;
     if (action === 'HD') {
@@ -126,14 +177,24 @@
       turnStart = null;
       lines += state.lastEvent?.lines || 0;
       locks++;
+      if (state.lastEvent?.lines) {
+        if (C.eligibleClear(state.lastEvent)) eligibleLines += 4;
+        else milestoneClean = false;
+      }
     }
     refill();
+    requestAdvice();
     render();
   }
   document
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
   $('new').addEventListener('click', reset);
+  $('coach-toggle').addEventListener('click', () => {
+    coachEnabled = !coachEnabled;
+    requestAdvice();
+    render();
+  });
   $('undo').addEventListener('click', () => input('UNDO'));
   $('controls').textContent =
     Object.entries(keys)
@@ -155,6 +216,11 @@
       event.target.closest?.('button,a,summary,[role="button"],.lab-phase')
     )
       return;
+    if (event.code === STBinding.resolve(localStorage, Object.keys(keys))) {
+      event.preventDefault();
+      if (!event.repeat) $('coach-toggle').click();
+      return;
+    }
     const action = keys[event.code];
     if (!action) return;
     event.preventDefault();
@@ -172,9 +238,60 @@
     }
   });
   window.addEventListener('blur', stopRepeating);
-  window.addEventListener('pagehide', stopRepeating);
+  window.addEventListener('pagehide', () => {
+    stopRepeating();
+    cancelAdvice();
+  });
   root.ctrlsPopup = () =>
     window.open('controls.html', 'popup', 'width=1200,height=800');
+  function cancelAdvice() {
+    requestId++;
+    if (worker) worker.terminate();
+    worker = null;
+    clearTimeout(watchdog);
+    advice = null;
+  }
+  function requestAdvice() {
+    cancelAdvice();
+    if (!coachEnabled || state.topOut || !validLayout(state)) return;
+    const id = requestId;
+    try {
+      worker = new Worker('six-three-worker.js');
+      const current = worker;
+      const finish = (result) => {
+        if (id !== requestId || current !== worker) return;
+        current.terminate();
+        worker = null;
+        clearTimeout(watchdog);
+        advice = result;
+        render();
+      };
+      worker.onmessage = ({ data }) => {
+        if (data?.id !== id || id !== requestId) return;
+        if (
+          data.advice?.kind === 'supported' &&
+          !C.check(state, data.advice).valid
+        )
+          finish({ kind: 'abstain', reason: 'validation-rejected' });
+        else
+          finish(
+            data.advice?.kind
+              ? data.advice
+              : { kind: 'abstain', reason: 'malformed-response' },
+          );
+      };
+      worker.onerror = () =>
+        finish({ kind: 'abstain', reason: 'worker-error' });
+      watchdog = setTimeout(
+        () => finish({ kind: 'abstain', reason: 'worker-timeout' }),
+        6500,
+      );
+      worker.postMessage({ id, state: C.publicState(state) });
+    } catch {
+      advice = { kind: 'abstain', reason: 'worker-unavailable' };
+    }
+  }
+  api.advice = () => (advice ? JSON.parse(JSON.stringify(advice)) : null);
   api.snapshot = () => JSON.parse(JSON.stringify(state));
   reset();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

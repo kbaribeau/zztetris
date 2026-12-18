@@ -61,7 +61,14 @@ test('6–3: actual vertical I cells clear four well rows without pausing', () =
 });
 test('6–3: real page enables manual inputs without loading ST coach', () =>
   withPage('six-three.html', {}, (g) => {
-    assert.match(g.element('#status').textContent, /General coach not built/);
+    assert.match(
+      g.element('#status').textContent,
+      /No checked advice|Checking/,
+    );
+    assert.match(
+      g.window.document.body.textContent,
+      /Experimental bank-balance/,
+    );
     assert.equal(g.window.STPlanner, undefined);
     g.element('[data-action="HD"]').click();
     assert.ok(!g.element('[data-action="L"]').disabled);

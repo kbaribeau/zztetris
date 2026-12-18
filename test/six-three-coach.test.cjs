@@ -1,0 +1,144 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const R = require('../st-rules');
+const C = require('../six-three-coach');
+const state = (
+  board = R.emptyBoard(),
+  active = 'I',
+  queue = ['I', 'I', 'O', 'S', 'T', 'Z'],
+) => R.createState({ board, active, queue, rules: R.PROFILE.id });
+function banks(left, right) {
+  const b = R.emptyBoard();
+  for (let y = 0; y < 40; y++)
+    b[y] = Array.from({ length: 10 }, (_, x) =>
+      x === 6 ? '.' : y >= 40 - (x < 6 ? left : right) ? 'X' : '.',
+    ).join('');
+  return b;
+}
+test('6–3 coach: equal-volume balanced banks rank above a tall uneven allocation', () => {
+  const a = C.features(state(banks(3, 3))),
+    b = C.features(state(banks(4, 1)));
+  assert(a.cost < b.cost);
+  assert.equal(a.balance, 0);
+  assert(a.headroom > b.headroom);
+});
+test('6–3 coach: absolute headroom matters even when the banks are balanced', () => {
+  assert(
+    C.features(state(banks(3, 3))).cost < C.features(state(banks(15, 15))).cost,
+  );
+});
+test('6–3 coach: blocked well abstains without search; manual clear restores layout', () => {
+  const b = R.emptyBoard();
+  b[39] = '....JJJJJJ';
+  const s = state(b, { type: 'I', x: 0, y: 20, rotation: 0 });
+  const a = C.decide(s);
+  assert.equal(a.reason, 'blocked-well');
+  assert.equal(a.metrics.nodes, 0);
+  assert(C.validLayout(R.move(s, 'HD')));
+});
+test('6–3 coach: bounded absence is explicit, not an impossibility claim', () => {
+  assert.equal(C.decide(state(), { maxNodes: 0 }).reason, 'budget');
+  const a = C.decide(state(), { maxNodes: 1 });
+  assert.equal(a.kind, 'abstain');
+});
+test('6–3 coach: surplus I can build a bank with native replay and no fabricated refill', () => {
+  const s = state(),
+    original = JSON.stringify(s),
+    a = C.decide(s);
+  assert.equal(a.kind, 'supported');
+  const v = C.check(s, a);
+  assert(v.valid);
+  assert.equal(v.events[0].type, 'I');
+  assert.equal(v.events[0].lines, 0);
+  assert(v.events[0].cells.every(([x]) => x !== 6));
+  assert(C.validLayout(v.state));
+  assert(a.metrics.nodes + a.metrics.replayActions <= 12000);
+  assert.equal(JSON.stringify(s), original);
+  assert(!C.check(s, { ...a, path: a.path.slice(0, 1) }).valid);
+  assert(!C.check({ ...s, hold: 'T' }, a).valid);
+  assert(!C.check({ ...s, queue: ['Z', ...s.queue.slice(1)] }, a).valid);
+  assert(!C.check(s, { ...a, target: { ...a.target, x: 9 } }).valid);
+});
+test('6–3 coach: clear credit uses actual I cells and all four pre-clear well rows', () => {
+  const s = state(banks(4, 4));
+  const a = C.decide(s);
+  assert.equal(a.kind, 'supported');
+  const v = C.check(s, a);
+  assert(v.valid);
+  const quad = v.events.find((e) => e.lines === 4);
+  assert(C.eligibleClear(quad));
+  assert(quad.cells.every(([x]) => x === 6));
+  assert(C.validLayout(v.state));
+  assert(
+    !C.eligibleClear({
+      ...quad,
+      cells: quad.cells.map(([x, y]) => [9, y]),
+    }),
+  );
+  assert(!C.eligibleClear({ ...quad, topOut: true }));
+  assert(!C.eligibleClear({ ...quad, clearedRows: quad.clearedRows.slice(1) }));
+  assert(!C.eligibleClear({ ...quad, lines: 1 }));
+  assert(!C.eligibleClear({ ...quad, type: 'T', spin: 'full' }));
+});
+test('6–3 coach: a literal skim witness cannot be admitted', () => {
+  const b = banks(1, 1),
+    s = state(b);
+  const w = ['R', 'CW', 'HD'];
+  const v = R.replay(s, w);
+  assert(v.valid);
+  assert.equal(v.events[0].lines, 1);
+  const root = C.decide(state());
+  const a = {
+    ...root,
+    binding: JSON.stringify(C.publicState(s)),
+    path: [w],
+    target: v.events[0].target,
+  };
+  assert(!C.check(s, a).valid);
+});
+
+test('6–3 UI: stale/invalid replies and watchdog cannot leak targets or disable manual play', async () => {
+  const { withPage } = require('./support/page.cjs');
+  await withPage('six-three.html', {}, (g) => {
+    const workers = [];
+    g.window.Worker = class {
+      constructor() {
+        workers.push(this);
+      }
+      postMessage(m) {
+        this.message = m;
+      }
+      terminate() {
+        this.terminated = true;
+      }
+    };
+    g.element('#new').click();
+    const old = workers.at(-1);
+    g.element('[data-action="L"]').click();
+    const current = workers.at(-1);
+    old.onmessage({
+      data: { id: old.message.id, advice: C.decide(old.message.state) },
+    });
+    assert.equal(g.element('#six-target').children.length, 0);
+    current.onmessage({
+      data: { id: current.message.id, advice: C.decide(current.message.state) },
+    });
+    assert.equal(g.element('#six-target').children.length, 4);
+    g.element('[data-action="R"]').click();
+    const malformed = workers.at(-1),
+      a = C.decide(malformed.message.state);
+    malformed.onmessage({
+      data: {
+        id: malformed.message.id,
+        advice: { ...a, target: { ...a.target, x: 9 } },
+      },
+    });
+    assert.equal(g.element('#six-target').children.length, 0);
+    assert.match(g.element('#status').textContent, /validation-rejected/);
+    g.element('[data-action="L"]').click();
+    g.advance(5000);
+    g.advance(1500);
+    assert.match(g.element('#status').textContent, /worker-timeout/);
+    assert(!g.element('[data-action="HD"]').disabled);
+  });
+});

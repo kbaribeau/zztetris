@@ -49,6 +49,7 @@ const files = [
     'st-binding.js',
     'st-lab.js',
     'lab-player.js',
+    'six-three-coach.js',
     'st-rules.js',
     'st-bag.js',
     'st-fixtures.js',

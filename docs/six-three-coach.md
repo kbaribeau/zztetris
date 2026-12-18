@@ -1,0 +1,49 @@
+# Experimental 6–3 bank-balance coach
+
+This is one separate policy using the shared `st-zero-v2` manual physics.
+It does not load the ST planner or its obligations, opening, Reset or scoring
+rules. Column 7 must be empty in the settled board. Empty and partial banks
+are valid. Blockage suppresses advice, never manual controls; restoration
+re-enables normal advice, not a repair mode.
+
+Every recommendation contains two native replay-checked locks using only the
+current active piece, Hold and at most six visible previews. A clear is allowed
+only when the locked I's four actual cells occupy column 7 and match all four
+pre-clear removed rows. Smaller clears, spins, off-well quads and top-out are
+rejected. The client binds advice to the current public request, independently
+replays it, discards stale replies and terminates a stalled Worker after 6.5s.
+
+The initial ranking compares checked endpoints using holes, absolute height,
+relative mean bank height, roughness and deep pits. The number of checked legal
+next placements breaks equal-cost ties. It does not reward elapsed time or
+an earlier clear in isolation. The weights are an engineering hypothesis,
+not proof of sustained play. Search is bounded at 12,000 combined enumeration-node and verification-action units, with a 4,000-node root allocation and six root
+branches. Incomplete enumeration is reported separately from returned advice.
+Client replay validation is additional bounded verification, not search.
+
+Advice is experimental and may abstain. Moving a piece triggers a fresh
+request; stable-target retention is not implemented. Advice ON/OFF hides both
+target and explanation. Manual invalid clears permanently disqualify the
+current run's milestone, even if the well is restored or the placement undone;
+only a new run resets that qualification. Ordinary line totals remain visible.
+
+## Development evidence
+
+Before tuning, freeze twenty dedicated seeds and the protocol outside Git.
+Run on pinned Node 24.22.0:
+
+```
+node scripts/simulate-six-three.cjs PROTOCOL_JSON NEW_OUTPUT_DIRECTORY
+node scripts/simulate-six-three.cjs --verify OUTPUT_DIRECTORY
+```
+
+The native seven-bag uses the shared shuffle and a recorded LCG32 generator.
+Private draws remain in the runner; only normal public reveals enter requests.
+Source hashes, exact requests, witnesses, actual clears, reveals, stop reasons
+and per-decision budget limits are retained. Replay verification does not
+rerun the coach. The baseline is a new 6–3 development cohort, not the ST panel.
+
+The milestone remains **20/20 from empty, each earning 100 eligible lines via
+25 column-7 Tetrises**. Abstentions, incomplete runs and safety caps do not pass.
+Passing unit tests or a short browser trace does not meet this milestone.
+No merge or deployment is implied by this development branch.
