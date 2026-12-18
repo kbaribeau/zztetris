@@ -69,63 +69,131 @@ test('6–3: real page enables manual inputs without loading ST coach', () =>
     assert.equal(g.element('#lines').textContent, '0');
   }));
 
-test('6–3 and ST: actual pages share fixed-input movement, Hold, rotation, lock, undo and reset', async () => {
-  await withPage('st-lab.html', {}, async (st) => {
-    await withPage('six-three.html', {}, (six) => {
-      st.window.Math.random = six.window.Math.random = () => 0.5;
-      st.element('#st-fixture').value = 'empty';
-      st.element('#st-fixture').dispatchEvent(new st.window.Event('change'));
-      six.element('#new').click();
-      const canonical = (s) =>
-        JSON.parse(
-          JSON.stringify(
-            Object.fromEntries(
-              [
-                'rules',
-                'board',
-                'active',
-                'hold',
-                'canHold',
-                'queue',
-                'streamCursor',
-                'topOut',
-              ].map((k) => [k, s[k]]),
-            ),
-          ),
-        );
-      const check = () =>
-        assert.deepEqual(
-          canonical(six.window.SixThree.snapshot()),
-          canonical(st.window.stLab.snapshot()),
-        );
-      check();
-      for (const code of [
-        'ShiftLeft',
-        'ShiftLeft',
-        'KeyC',
-        'ArrowLeft',
-        'KeyZ',
-        'Space',
+for (const remapped of [false, true]) {
+  test(
+    '6–3 and ST: exact Hold/180/input parity, ' +
+      (remapped ? 'saved keys and timing' : 'defaults'),
+    async () => {
+      const config = [
+        'KeyQ',
         'ArrowRight',
+        'ArrowDown',
+        'Space',
+        'ShiftLeft',
         'KeyX',
-        'Space',
-        'KeyT',
-        'Space',
+        'KeyZ',
+        'KeyC',
         'KeyR',
-      ]) {
-        for (const g of [st, six]) {
-          g.key('keydown', code);
-          g.key('keyup', code);
-        }
-        check();
-      }
-      for (const g of [st, six]) {
-        g.key('keydown', 'ArrowRight');
-        g.clock.tick(240);
-        g.key('keyup', 'ArrowRight');
-      }
-      check();
-      assert.equal(six.window.STPlanner, undefined);
-    });
-  });
-});
+        'KeyT',
+        'KeyY',
+        '100',
+        '20',
+        '15',
+        '20',
+        '100',
+      ];
+      const options = remapped
+        ? { storage: { config: JSON.stringify(config) } }
+        : {};
+      await withPage('st-lab.html', options, async (st) => {
+        await withPage('six-three.html', options, (six) => {
+          for (const g of [st, six]) {
+            // Same native shuffle, chosen to expose I active, T/O next.
+            const draws = [
+              2.1 / 7,
+              2.1 / 6,
+              4.1 / 5,
+              1.1 / 4,
+              1.1 / 3,
+              1.1 / 2,
+            ];
+            let cursor = 0;
+            g.window.Math.random = () => draws[cursor++ % draws.length];
+          }
+          st.element('#st-fixture').value = 'empty';
+          st.element('#st-fixture').dispatchEvent(
+            new st.window.Event('change'),
+          );
+          six.element('#new').click();
+          const canonical = (s) =>
+            JSON.parse(
+              JSON.stringify(
+                Object.fromEntries(
+                  [
+                    'rules',
+                    'board',
+                    'active',
+                    'hold',
+                    'canHold',
+                    'queue',
+                    'streamCursor',
+                    'topOut',
+                  ].map((k) => [k, s[k]]),
+                ),
+              ),
+            );
+          const snapshot = () => six.window.SixThree.snapshot();
+          const check = () =>
+            assert.deepEqual(
+              canonical(snapshot()),
+              canonical(st.window.stLab.snapshot()),
+            );
+          const press = (code) => {
+            for (const g of [st, six]) {
+              g.key('keydown', code);
+              g.key('keyup', code);
+            }
+            check();
+          };
+          check();
+          assert.equal(snapshot().active.type, 'I');
+          assert.deepEqual(Array.from(snapshot().queue.slice(0, 2)), [
+            'T',
+            'O',
+          ]);
+          press('ShiftLeft');
+          press('ShiftLeft');
+          assert.equal(snapshot().active.type, 'I');
+          assert.equal(snapshot().hold, 'T');
+          assert.equal(snapshot().queue[0], 'O');
+          press('KeyC');
+          assert.equal(snapshot().active.rotation, 2);
+          assert.equal(snapshot().hold, 'T');
+          const key = remapped ? 'KeyQ' : 'ArrowLeft';
+          const das = remapped ? 100 : 160,
+            arr = remapped ? 20 : 30;
+          const initialX = snapshot().active.x;
+          for (const g of [st, six]) g.key('keydown', key);
+          check();
+          assert.equal(snapshot().active.x, initialX - 1);
+          for (const g of [st, six]) g.advance(das - 1);
+          check();
+          assert.equal(snapshot().active.x, initialX - 1);
+          for (const g of [st, six]) g.advance(1);
+          check();
+          assert.equal(snapshot().active.x, initialX - 2);
+          for (const g of [st, six]) g.advance(arr);
+          check();
+          assert.equal(snapshot().active.x, initialX - 3);
+          for (const g of [st, six]) g.key('keyup', key);
+          const released = canonical(snapshot());
+          for (const g of [st, six]) g.advance(500);
+          check();
+          assert.deepEqual(canonical(snapshot()), released);
+          for (const code of [
+            'KeyZ',
+            'Space',
+            'ArrowRight',
+            'KeyX',
+            'Space',
+            'KeyT',
+            'Space',
+            'KeyR',
+          ])
+            press(code);
+          assert.equal(six.window.STPlanner, undefined);
+        });
+      });
+    },
+  );
+}
