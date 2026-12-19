@@ -23,7 +23,16 @@ const LAB_PAGE = {
   mode: 'st-lab.js',
   cadence: 0,
 };
-const ALL_PAGES = [...PAGES, LAB_PAGE];
+const ALL_PAGES = [
+  ...PAGES,
+  LAB_PAGE,
+  {
+    page: 'six-three.html',
+    engine: 'st-rules.js',
+    mode: 'six-three.js',
+    cadence: 0,
+  },
+];
 const ENGINES = ['index.html', '3w.html', 'cancellingsickness.html'];
 const SEED = 123;
 const DEFAULT_CONFIG = [

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ZZTetris · 6–3 practice lab</title>
+    <link rel="icon" href="assets/pieceSprite/z.png" />
+    <link rel="stylesheet" href="styles/st-lab.css" />
+    <link rel="stylesheet" href="styles/navigation.css" />
+    <link rel="stylesheet" href="styles/six-three.css" />
+  </head>
+  <body>
+    <nav class="app-nav" aria-label="Main navigation"></nav>
+    <header>
+      <h1>6–3 practice lab</h1>
+      <p>
+        Build columns 1–6 and 8–10. Keep column 7 open. Same manual play as ST
+        Lab, with a separate coaching path.
+      </p>
+    </header>
+    <main>
+      <section class="lab-toolbar" aria-label="Practice session">
+        <label
+          >Mode
+          <select id="run-mode">
+            <option value="manual">Manual practice</option>
+            <option value="simulation">6–3 coach simulator</option>
+          </select></label
+        >
+        <label
+          >Simulator seed
+          <input
+            id="sim-seed"
+            type="number"
+            min="0"
+            max="4294967295"
+            step="1"
+            value="2026121801"
+        /></label>
+        <label
+          >Lock cap
+          <input
+            id="sim-cap"
+            type="number"
+            min="1"
+            max="10000"
+            step="1"
+            value="1000"
+        /></label>
+        <button id="new">New run</button>
+        <button id="sim-run" disabled>Run coach</button>
+        <button id="sim-pause" disabled>Pause</button>
+        <button id="sim-step" disabled>Step one lock</button>
+        <p id="sim-status" role="status" class="lab-note">
+          Manual practice. Select simulator and start a new run to watch the
+          coach.
+        </p>
+        <button id="undo">Undo last placement</button>
+        <p class="lab-note">
+          Undo restores the start of the previous placement, including Hold,
+          with the same piece sequence. Up to 100 placements are retained. New
+          runs start empty. Mode, seed and cap apply only to a new run.
+          Simulator stops at 100 eligible lines, its lock cap, or the first
+          unsupported/invalid result. Manual input pauses automatic play; it
+          never disables your controls.
+        </p>
+      </section>
+      <div class="lab-field">
+        <div class="queue">
+          <h2>HOLD</h2>
+          <canvas
+            id="h"
+            width="90"
+            height="70"
+            aria-label="Held piece"
+          ></canvas>
+          <p id="hold-state" class="lab-note"></p>
+        </div>
+        <div class="lab-board-stack">
+          <div class="lab-board">
+            <canvas
+              id="b"
+              width="200"
+              height="440"
+              aria-label="Ten-column practice board; column 7 is highlighted"
+            ></canvas>
+            <svg
+              id="six-target"
+              width="200"
+              height="440"
+              aria-label="Checked placement target"
+            ></svg>
+          </div>
+          <div class="lab-session-counters">
+            <div class="lab-session-counter">
+              <span class="lab-counter-label">Pieces locked</span
+              ><strong id="pieces" class="lab-counter-value">0</strong>
+            </div>
+            <div class="lab-session-counter">
+              <span class="lab-counter-label">Lines cleared</span
+              ><strong id="lines" class="lab-counter-value">0</strong>
+            </div>
+          </div>
+        </div>
+        <div class="queue">
+          <h2>NEXT</h2>
+          <canvas
+            id="n"
+            width="90"
+            height="370"
+            aria-label="Next pieces"
+          ></canvas>
+        </div>
+      </div>
+      <section class="lab-advice" aria-label="6–3 coaching status">
+        <button id="coach-toggle" aria-pressed="true">Advice ON</button>
+        <p id="status" role="status"></p>
+        <p id="milestone" class="lab-note"></p>
+        <p class="lab-note">
+          Zero gravity · SRS+ · unlimited Hold swaps · manual hard-drop locking.
+          Gray outline: hard-drop ghost. Column 7 is highlighted. Only settled
+          blocks pause coaching; manual play always remains available.
+        </p>
+        <p class="lab-note">
+          Experimental bank-balance coach with six public locks of lookahead.
+          Tested runs are not a long-term guarantee. Lines are actual cleared
+          totals, not milestone credit. No imports or saved runs in this slice;
+          this run cannot switch to ST.
+        </p>
+      </section>
+      <section class="lab-controls" aria-label="Play controls">
+        <h2>Manual controls</h2>
+        <p id="controls" class="lab-note"></p>
+        <div class="lab-buttons">
+          <button data-action="L" aria-label="Move left">←</button
+          ><button data-action="R" aria-label="Move right">→</button>
+          <button data-action="SD">Down</button
+          ><button data-action="CCW" aria-label="Rotate counterclockwise">
+            ↶</button
+          ><button data-action="CW" aria-label="Rotate clockwise">↷</button>
+          <button data-action="R180" aria-label="Rotate 180 degrees">
+            180°</button
+          ><button data-action="HOLD">Hold</button
+          ><button data-action="HD">Hard drop</button>
+        </div>
+      </section>
+    </main>
+    <script src="st-rules.js"></script>
+    <script src="st-binding.js"></script>
+    <script src="lab-player.js"></script>
+    <script src="six-three-coach.js"></script>
+    <script src="six-three-simulation.js"></script>
+    <script src="six-three.js"></script>
+    <script src="navigation.js"></script>
+  </body>
+</html>

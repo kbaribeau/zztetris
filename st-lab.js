@@ -29,64 +29,8 @@
       lineno: event?.lineno,
       colno: event?.colno,
     };
-  const colors = {
-    I: '#00bbee',
-    J: '#3355ff',
-    L: '#ff8800',
-    O: '#ffee00',
-    S: '#33cc55',
-    T: '#bb55ee',
-    Z: '#ff4444',
-    X: '#999999',
-    '#': '#999999',
-  };
-  const defaults = [
-    'ArrowLeft',
-    'ArrowRight',
-    'ArrowDown',
-    'Space',
-    'ShiftLeft',
-    'KeyX',
-    'KeyZ',
-    'KeyC',
-    'KeyR',
-    'KeyT',
-    'KeyY',
-    '160',
-    '30',
-    '15',
-    '20',
-    '100',
-  ];
-  let config;
-  try {
-    const saved = JSON.parse(localStorage.getItem('config'));
-    config = Array.isArray(saved) && saved.length >= 16 ? saved : defaults;
-  } catch {
-    config = defaults;
-  }
-  const actions = [
-    'L',
-    'R',
-    'SD',
-    'HD',
-    'HOLD',
-    'CW',
-    'CCW',
-    'R180',
-    'RESET',
-    'UNDO',
-  ];
-  const keys = Object.fromEntries(
-    actions.map((action, i) => [config[i], action]),
-  );
-  const number = (value, fallback, min, max) =>
-    Number.isFinite(Number(value))
-      ? Math.min(max, Math.max(min, Number(value)))
-      : fallback;
-  const das = number(config[11], 160, 0, 1000),
-    arr = number(config[12], 30, 0, 1000),
-    sdr = number(config[13], 15, 1, 1000);
+  const { keys, das, arr, sdr, actions, config } =
+    LabPlayer.settings(localStorage);
   window.DAS = das; // shared settings/navigation readback; not a second game engine.
   window.ctrlsPopup = () =>
     window.open('controls.html', 'popup', 'width=1200,height=800');
@@ -480,7 +424,7 @@
       for (const cell of row) {
         const square = document.createElement('span');
         square.setAttribute('aria-hidden', 'true');
-        square.style.backgroundColor = colors[cell] || '#141414';
+        square.style.backgroundColor = LabPlayer.colors[cell] || '#141414';
         grid.append(square);
       }
     box.append(caption, grid);
@@ -980,12 +924,7 @@
     }, 40);
   }
   function bag() {
-    const pieces = ['I', 'J', 'L', 'O', 'S', 'T', 'Z'];
-    for (let i = pieces.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
-    }
-    return pieces;
+    return LabPlayer.bag();
   }
   function replenish() {
     const added = [];
@@ -1450,22 +1389,9 @@
       throw error;
     }
   }
-  function paintCell(ctx, x, y, type, size = 20, outline = false) {
-    ctx.fillStyle = colors[type] || '#999';
-    ctx.strokeStyle = outline ? '#aaa' : '#222';
-    ctx.lineWidth = outline ? 2 : 1;
-    if (!outline) ctx.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-    ctx.strokeRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  }
+  const paintCell = LabPlayer.paintCell;
   function miniature(id, types) {
-    const ctx = $(id).getContext('2d');
-    ctx.clearRect(0, 0, $(id).width, $(id).height);
-    types.forEach((type, index) => {
-      if (!type) return;
-      STRules.cells({ type, x: 0, y: 0, rotation: 0 }).forEach(([x, y]) =>
-        paintCell(ctx, x, y + index * 4, type, 15),
-      );
-    });
+    LabPlayer.miniature($(id), types, STRules);
   }
   function renderResourceBadge(
     id,
@@ -1875,23 +1801,7 @@
       }
     } else act(action);
     if (['L', 'R', 'SD'].includes(action)) {
-      const token = { timeout: null, interval: null };
-      repeating.set(event.code, token);
-      const repeatStep = () => {
-        if (action !== 'SD' && arr === 0) {
-          for (let i = 0; i < 10; i++) act(action);
-        } else act(action);
-      };
-      token.timeout = setTimeout(
-        () => {
-          repeatStep();
-          token.interval = setInterval(
-            repeatStep,
-            action === 'SD' ? sdr : Math.max(10, arr),
-          );
-        },
-        action === 'SD' ? sdr : das,
-      );
+      LabPlayer.repeat(repeating, event.code, action, act, { arr, sdr, das });
     }
   });
   document.addEventListener('keyup', (event) => {
