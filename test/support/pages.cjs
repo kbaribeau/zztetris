@@ -32,6 +32,12 @@ const ALL_PAGES = [
     mode: 'six-three.js',
     cadence: 0,
   },
+  {
+    page: 'infinite-tst.html',
+    engine: 'st-rules.js',
+    mode: 'infinite-tst.js',
+    cadence: 0,
+  },
 ];
 const ENGINES = ['index.html', '3w.html', 'cancellingsickness.html'];
 const SEED = 123;
