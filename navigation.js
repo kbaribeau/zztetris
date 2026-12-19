@@ -16,6 +16,7 @@
     ['grav', 'grav.html'],
     ['pc', 'pc.html'],
     ['ST lab', 'st-lab.html'],
+    ['Infinite TST Lab', 'infinite-tst.html'],
   ];
   for (const [label, href] of entries) {
     const entry = document.createElement(href ? 'a' : 'button');

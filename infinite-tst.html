@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ZZTetris · Infinite TST Lab</title>
+    <link rel="icon" href="assets/pieceSprite/z.png" />
+    <link rel="stylesheet" href="styles/st-lab.css" />
+    <link rel="stylesheet" href="styles/navigation.css" />
+    <link rel="stylesheet" href="styles/infinite-tst.css" />
+  </head>
+  <body>
+    <nav class="app-nav" aria-label="Main navigation"></nav>
+    <header>
+      <h1>Infinite TST Lab</h1>
+      <p>Practise a repeatable T-spin Triple tower from a prepared board.</p>
+    </header>
+    <main>
+      <section class="lab-toolbar" aria-label="Practice session">
+        <button id="new">Restart drill</button>
+        <button id="undo">Undo last placement</button>
+        <button id="play-advice" disabled>Play suggested move</button>
+        <p class="lab-note">
+          This drill uses a fixed teaching queue, not random 7-bag play.
+        </p>
+      </section>
+      <div class="lab-field">
+        <div class="queue">
+          <h2>HOLD</h2>
+          <canvas
+            id="h"
+            width="90"
+            height="70"
+            aria-label="Held piece"
+          ></canvas>
+          <p id="hold-state" class="lab-note"></p>
+        </div>
+        <div class="lab-board-stack">
+          <div class="lab-board">
+            <canvas
+              id="b"
+              width="200"
+              height="440"
+              aria-label="Ten-column board; tower region is highlighted"
+            ></canvas>
+            <svg
+              id="tst-target"
+              width="200"
+              height="440"
+              aria-label="Checked placement target"
+            ></svg>
+          </div>
+          <div class="lab-session-counters">
+            <div class="lab-session-counter">
+              <span class="lab-counter-label">Pieces locked</span
+              ><strong id="pieces" class="lab-counter-value">0</strong>
+            </div>
+            <div class="lab-session-counter">
+              <span class="lab-counter-label">Lines cleared</span
+              ><strong id="lines" class="lab-counter-value">0</strong>
+            </div>
+          </div>
+        </div>
+        <div class="queue">
+          <h2>NEXT</h2>
+          <canvas
+            id="n"
+            width="90"
+            height="370"
+            aria-label="Next pieces"
+          ></canvas>
+        </div>
+      </div>
+      <section class="lab-advice" aria-label="Infinite TST coaching status">
+        <button id="coach-toggle" aria-pressed="true">Advice ON</button>
+        <p id="status" role="status"></p>
+        <p id="milestone" class="lab-note"></p>
+        <p class="lab-note">
+          Gold outline: target. Grey outline: hard-drop ghost. The tower is on
+          the left and the right side supplies the rows to clear.
+        </p>
+        <p class="lab-note">
+          Two cycles, eight T-spin Triples. Off-route play is allowed, but the
+          draft coach does not try to repair the position. Undo or restart to
+          get back to the drill.
+        </p>
+      </section>
+      <section class="lab-controls" aria-label="Play controls">
+        <h2>Manual controls</h2>
+        <p id="controls" class="lab-note"></p>
+        <div class="lab-buttons">
+          <button data-action="L" aria-label="Move left">←</button
+          ><button data-action="R" aria-label="Move right">→</button>
+          <button data-action="SD">Down</button
+          ><button data-action="CCW" aria-label="Rotate counterclockwise">
+            ↶</button
+          ><button data-action="CW" aria-label="Rotate clockwise">↷</button>
+          <button data-action="R180" aria-label="Rotate 180 degrees">
+            180°</button
+          ><button data-action="HOLD">Hold</button
+          ><button data-action="HD">Hard drop</button>
+        </div>
+      </section>
+    </main>
+    <script src="st-rules.js"></script>
+    <script src="st-binding.js"></script>
+    <script src="lab-player.js"></script>
+    <script src="infinite-tst-coach.js"></script>
+    <script src="infinite-tst.js"></script>
+    <script src="navigation.js"></script>
+  </body>
+</html>

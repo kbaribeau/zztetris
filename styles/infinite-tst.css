@@ -1,0 +1,6 @@
+/* Board, controls and responsive layout are shared with ST Lab. */
+#tst-target {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}

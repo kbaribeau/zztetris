@@ -15,6 +15,7 @@ const expected = [
   ['grav', 'grav.html'],
   ['pc', 'pc.html'],
   ['ST lab', 'st-lab.html'],
+  ['Infinite TST Lab', 'infinite-tst.html'],
 ];
 
 test('navigation/inventory: every shipped HTML screen has behavioral coverage', () => {
