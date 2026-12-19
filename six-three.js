@@ -207,11 +207,18 @@
         requestAdvice();
         render();
       }
+      render();
       return;
     }
-    if (state.topOut) return;
+    if (state.topOut) {
+      render();
+      return;
+    }
     const next = R.move(state, action);
-    if (next === state) return;
+    if (next === state) {
+      render();
+      return;
+    }
     if (!turnStart)
       turnStart = {
         state: JSON.parse(JSON.stringify(state)),
@@ -390,7 +397,7 @@
       }
       const request = C.publicState(state),
         chosen = advice;
-      const saved = {
+      const saved = turnStart || {
         state: JSON.parse(JSON.stringify(state)),
         cursor,
         lines,

@@ -91,6 +91,23 @@ test('6–3 simulator: actual page Step/Run/Pause, stale reply, manual interrupt
     finish(first);
     g.advance(1000);
     assert.deepEqual(plain(g.window.SixThree.snapshot()), beforeStale);
+    for (let i = 0; i < 10; i++) click('[data-action="L"]');
+    const atWall = plain(g.window.SixThree.snapshot());
+    click('#sim-run');
+    click('[data-action="L"]');
+    assert.deepEqual(plain(g.window.SixThree.snapshot()), atWall);
+    assert.match(
+      g.element('#sim-status').textContent,
+      /Paused by manual input/,
+    );
+    assert(g.element('#sim-pause').disabled);
+    click('#new');
+    click('[data-action="L"]');
+    click('#sim-step');
+    finish();
+    g.advance(100);
+    click('#undo');
+    assert.deepEqual(plain(g.window.SixThree.snapshot()), initial);
     click('#new');
     click('#sim-run');
     finish();
