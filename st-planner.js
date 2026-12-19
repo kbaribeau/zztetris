@@ -8501,6 +8501,232 @@
           }
         }
 
+        // If a held J pays an existing Center O, use the other visible J to
+        // close an interior Left floor. Require the original payment itself,
+        // a complete S/L pair and a full double inside the public supply.
+        if (
+          !replacement &&
+          !pendingLCompletionPreserved &&
+          !leftIChoice &&
+          !resetExactPrefixExtension &&
+          !cleanupCommitment &&
+          saved === commitment &&
+          !stopped &&
+          options.openingPhase === false &&
+          !options.disableTimelyScoring &&
+          options.allowHold !== false &&
+          maxDepth >= 7 &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          s.active?.type === 'O' &&
+          s.hold === 'J' &&
+          s.canHold &&
+          summary.reset?.status === 'inactive' &&
+          options.obligationContext?.state?.account?.allocationVerified &&
+          !options.obligationContext.state.dPending &&
+          !options.obligationContext.state.leftGoals.length &&
+          !options.obligationContext.state.center.debt.length &&
+          !initial.coveredRepair?.cells?.length &&
+          rootResource.pendingCenter.length === 1 &&
+          rootResource.pendingCenter[0].family === 'OJ' &&
+          saved.path.length === 2 &&
+          saved.path[0].event.type === 'O' &&
+          !holdCount(saved.path[0]) &&
+          saved.path[0].event.cells.every(([x]) => x < 4) &&
+          saved.path[1].event.type === 'J' &&
+          saved.path[1].structuralEvidence.allocation === 'center-completion' &&
+          !saved.path.some((p) => p.event.lines) &&
+          !leftIJobs(s.board) &&
+          !leftIJobs(saved.state.board) &&
+          completedSLLayers[0]?.length &&
+          !raw.queue.includes('I') &&
+          ['J', 'L', 'S', 'T'].every((p) => raw.queue.includes(p))
+        ) {
+          const gap = (n, x) =>
+            Math.min(
+              x ? n.assessment.heights[x - 1] : Infinity,
+              x < 3 ? n.assessment.heights[x + 1] : Infinity,
+            ) - n.assessment.heights[x];
+          const room = () =>
+            base.metrics.nodes < limit && now() < deadline && !stopped;
+          const safe = (n) =>
+            n &&
+            n.notchValid &&
+            !n.cycleDebt &&
+            !n.resources.violations.length &&
+            !n.coveredRepairDebt.length &&
+            n.assessment.maxHeight < 20 &&
+            n.assessment.regionalSupport &&
+            !leftIJobs(n.state.board) &&
+            publicDrawHorizon(raw, n.path, summary);
+          const exact = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          // The saved branch keeps the cap and score even when the new
+          // search found a different way to clear. Check the exact events.
+          const preservesPreparation = (n) =>
+            !preparation ||
+            (coversResourceGoal(n, preparation) &&
+              timelyReplacement(n, preparation) &&
+              preparation.path.every(
+                ({ event }, i) =>
+                  !(event.lines || event.type === 'Z') ||
+                  n.path.some((step, j) => j <= i && exact(step.event, event)),
+              ));
+          const alternatives = completedSLLayers[0].filter((n) => {
+            const p = n.path[0];
+            return (
+              n.qualified &&
+              p.event.type === 'O' &&
+              !holdCount(p) &&
+              !p.event.lines &&
+              p.event.cells.every(([x]) => x < 4) &&
+              !exact(p.event, saved.path[0].event) &&
+              [1, 2].some((c) => gap(n, c) === 2) &&
+              safe(n)
+            );
+          });
+
+          // Replay the original held J from the alternate O. Merely
+          // finding a J-shaped opening is insufficient.
+          function payCenter(alt, step) {
+            if (base.metrics.nodes + step.witness.length >= limit) return;
+            const e = R.replay(alt.state, step.witness);
+            base.metrics.nodes += step.witness.length;
+            if (
+              !room() ||
+              !e.valid ||
+              e.events.length !== 1 ||
+              !exact(e.events[0], step.event)
+            )
+              return;
+            const count = holdCount(step);
+            const paid = candidateNode(
+              {
+                state: e.state,
+                event: e.events[0],
+                witness: step.witness,
+                target: step.event.target,
+                hold: !!count,
+                holdCount: count,
+                ...policyWitnesses(alt.state),
+              },
+              alt,
+              alt.rootIndex,
+            );
+            if (
+              safe(paid) &&
+              !paid.resources.pendingCenter.length &&
+              coversResourceGoal(paid, commitment)
+            )
+              return paid;
+          }
+
+          // Each remaining job has a distinct piece. The second J must
+          // actually lock on the low Left cell after any cleared rows.
+          function fitsJob(n, event, floor) {
+            const { type, cells, lines } = event;
+            if (n.path.slice(2).some((p) => p.event.type === type))
+              return false;
+            if (type === 'T') return event.spin === 'full' && lines === 2;
+            if (lines) return false;
+            if (type === 'Z') return cells.every(([x]) => x >= 7);
+            if (type === 'S' || type === 'L')
+              return cells.every(([x]) => x >= 4 && x < 7);
+            if (type !== 'J') return false;
+            const row = n.state.board.length - n.assessment.heights[floor] - 1;
+            return (
+              cells.every(([x]) => x < 4) &&
+              cells.some(([x, y]) => x === floor && y === row)
+            );
+          }
+
+          function paidRoute(n, mark) {
+            const r = n.resources;
+            if (
+              !n.path.some((p) => p.event.lines === 2) ||
+              !n.path.some((p) => p.event.type === 'S') ||
+              !n.path.some((p) => p.event.type === 'L') ||
+              r.pendingCenter.length ||
+              r.hangingS.length ||
+              r.hangingL.length ||
+              r.unclassifiedS.length ||
+              r.unclassifiedL.length ||
+              !room()
+            )
+              return false;
+            qualify([n]);
+            const protect = preservesPreparation(n);
+            mark.proofs.push({
+              protect,
+              prior: preparation?.path.map((p) => p.event.type).join(''),
+              route: n.path.map((p) => p.event.type).join(''),
+            });
+            return (
+              protect &&
+              n.qualified &&
+              coversResourceGoal(n, commitment) &&
+              certifiedCavities(n) &&
+              timelyReplacement(n, commitment) &&
+              room() &&
+              certifyContinuation(n) &&
+              !n.resourceRepair?.waitingStage &&
+              room()
+            );
+          }
+
+          function closeWithJ(alt, floor, mark) {
+            const paid = payCenter(alt, saved.path[1]);
+            if (!paid) return;
+            const good = [];
+            let front = [paid];
+            // After O and the held J there are at most five distinct jobs.
+            while (front.length && front[0].path.length < 7 && room()) {
+              const next = [];
+              for (const n of front) {
+                if (!room()) return;
+                const menu = enumerate(n.state);
+                if (!menu.complete) return;
+                for (const p of menu.placements) {
+                  if (!room()) return;
+                  if (!fitsJob(n, p.event, floor)) continue;
+                  const m = candidateNode(p, n, n.rootIndex);
+                  if (!safe(m)) continue;
+                  const { allocation } = m.path.at(-1).structuralEvidence;
+                  const type = p.event.type;
+                  if (
+                    (type === 'S' &&
+                      allocation !== 'center-partner-preparation') ||
+                    (type === 'L' && allocation !== 'center-completion')
+                  )
+                    continue;
+                  if (type !== 'J') next.push(m);
+                  else if (paidRoute(m, mark)) good.push(m);
+                }
+              }
+              mark.layers.push([next.length, good.length]);
+              front = orderContinuations(next).slice(0, width);
+            }
+            return orderContinuations(good)[0];
+          }
+
+          if (alternatives.length === 1 && gap(saved, 3) === 2 && room()) {
+            const alt = alternatives[0];
+            const floor = [1, 2].find((x) => gap(alt, x) === 2);
+            const mark = (base.metrics.closeLeftWithJ = {
+              before: base.metrics.nodes,
+              layers: [],
+              proofs: [],
+            });
+            const chosen = closeWithJ(alt, floor, mark);
+            if (chosen && room()) {
+              best = fresh = chosen;
+              replacement = true;
+              mark.paid = chosen.path.map((p) => p.event.type).join('');
+              mark.column = floor + 1;
+            }
+            mark.after = base.metrics.nodes;
+          }
+        }
+
         comparisonSaved = saved;
         base.metrics.commitmentComparison = {
           slAllocation: {
