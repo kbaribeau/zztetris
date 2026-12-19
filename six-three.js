@@ -37,15 +37,52 @@
     watchdog = null,
     requestId = 0,
     coachEnabled = true;
+  const S = root.SixThreeSimulation;
+  let drawSeeded = null,
+    simulation = false,
+    running = false,
+    pendingStep = false,
+    simTimer = null,
+    simCap = 1000,
+    simSeed = null,
+    simStatus = 'Manual practice',
+    simTrace = [];
   const repeating = new Map();
   function drawPiece() {
-    if (cursor >= future.length) future.push(...LabPlayer.bag());
+    if (cursor >= future.length) {
+      if (drawSeeded) future.push(drawSeeded());
+      else future.push(...LabPlayer.bag());
+    }
     return future[cursor++];
   }
   function refill() {
     while (state.queue.length < 6) state.queue.push(drawPiece());
   }
   function reset() {
+    const nextMode = $('run-mode').value === 'simulation';
+    const seed = Number($('sim-seed').value),
+      cap = Number($('sim-cap').value);
+    if (
+      nextMode &&
+      (!$('sim-seed').value.trim() ||
+        !Number.isSafeInteger(seed) ||
+        seed < 0 ||
+        seed > 0xffffffff ||
+        !$('sim-cap').value.trim() ||
+        !Number.isSafeInteger(cap) ||
+        cap < 1 ||
+        cap > 10000)
+    ) {
+      $('sim-status').textContent =
+        'Enter a whole seed (0–4294967295) and lock cap (1–10000). Board unchanged.';
+      return;
+    }
+    pauseSimulation('Ready');
+    simulation = nextMode;
+    simCap = cap;
+    simSeed = nextMode ? seed : null;
+    drawSeeded = nextMode ? S.generator(seed) : null;
+    simTrace = [];
     stopRepeating();
     future = [];
     cursor = 0;
@@ -99,6 +136,19 @@
     $('lines').textContent = lines;
     $('pieces').textContent = locks;
     $('undo').disabled = !history.length;
+    $('sim-run').disabled =
+      !simulation ||
+      running ||
+      state.topOut ||
+      !coachEnabled ||
+      !validLayout(state) ||
+      locks >= simCap ||
+      eligibleLines >= 100;
+    $('sim-step').disabled = $('sim-run').disabled || pendingStep;
+    $('sim-pause').disabled = !running && !pendingStep;
+    $('sim-status').textContent = simulation
+      ? `Seed ${simSeed} · ${simStatus} · ${locks}/${simCap} locks · ${eligibleLines} eligible lines${milestoneClean ? '' : ' · milestone ineligible'}.`
+      : 'Manual practice. Select simulator and start a new run to watch the coach.';
     $('status').textContent = state.topOut
       ? 'Game over. Start a new run.'
       : validLayout(state)
@@ -141,6 +191,7 @@
     }
   }
   function input(action) {
+    pauseSimulation('Paused by manual input');
     if (action === 'RESET') {
       reset();
       return;
@@ -190,7 +241,14 @@
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
   $('new').addEventListener('click', reset);
+  $('sim-run').addEventListener('click', () => startSimulation(false));
+  $('sim-step').addEventListener('click', () => startSimulation(true));
+  $('sim-pause').addEventListener('click', () => {
+    pauseSimulation('Paused');
+    render();
+  });
   $('coach-toggle').addEventListener('click', () => {
+    pauseSimulation('Paused');
     coachEnabled = !coachEnabled;
     requestAdvice();
     render();
@@ -240,6 +298,7 @@
   window.addEventListener('blur', stopRepeating);
   window.addEventListener('pagehide', () => {
     stopRepeating();
+    pauseSimulation('Paused');
     cancelAdvice();
   });
   root.ctrlsPopup = () =>
@@ -265,6 +324,7 @@
         clearTimeout(watchdog);
         advice = result;
         render();
+        scheduleSimulation();
       };
       worker.onmessage = ({ data }) => {
         if (data?.id !== id || id !== requestId) return;
@@ -289,8 +349,92 @@
       worker.postMessage({ id, state: C.publicState(state) });
     } catch {
       advice = { kind: 'abstain', reason: 'worker-unavailable' };
+      scheduleSimulation();
     }
   }
+  function pauseSimulation(reason) {
+    running = false;
+    pendingStep = false;
+    clearTimeout(simTimer);
+    simTimer = null;
+    simStatus = reason;
+  }
+  function startSimulation(single) {
+    if (
+      !simulation ||
+      state.topOut ||
+      !coachEnabled ||
+      !validLayout(state) ||
+      locks >= simCap ||
+      eligibleLines >= 100
+    )
+      return;
+    stopRepeating();
+    running = !single;
+    pendingStep = single;
+    simStatus = single ? 'Checking one lock' : 'Running';
+    // An abstention is a stop, not an automatic retry loop.
+    if (!advice && !worker) requestAdvice();
+    scheduleSimulation();
+    render();
+  }
+  function scheduleSimulation() {
+    if ((!running && !pendingStep) || !advice || simTimer !== null) return;
+    simTimer = setTimeout(() => {
+      simTimer = null;
+      if (!running && !pendingStep) return;
+      if (advice.kind !== 'supported') {
+        pauseSimulation(`Stopped: ${advice.reason || 'no-advice'}`);
+        render();
+        return;
+      }
+      const request = C.publicState(state),
+        chosen = advice;
+      const saved = {
+        state: JSON.parse(JSON.stringify(state)),
+        cursor,
+        lines,
+        locks,
+        eligibleLines,
+        milestoneClean,
+      };
+      const applied = S.lock(state, chosen, drawPiece);
+      if (!applied.valid) {
+        pauseSimulation(`Stopped: ${applied.reason}`);
+        render();
+        return;
+      }
+      state = applied.state;
+      history.push(saved);
+      if (history.length > 100) history.shift();
+      turnStart = null;
+      locks++;
+      lines += applied.event.lines;
+      eligibleLines += applied.event.lines;
+      simTrace.push({
+        request,
+        advice: chosen,
+        event: applied.event,
+        reveals: applied.reveals,
+        after: C.publicState(state),
+      });
+      if (eligibleLines >= 100) pauseSimulation('Stopped: 100-line cap');
+      else if (locks >= simCap) pauseSimulation('Stopped: lock cap');
+      else if (pendingStep) pauseSimulation('Stepped one lock');
+      requestAdvice();
+      render();
+    }, 100);
+  }
+  api.simulation = () => ({
+    mode: simulation ? 'simulation' : 'manual',
+    seed: simSeed,
+    cap: simCap,
+    running,
+    status: simStatus,
+    locks,
+    eligibleLines,
+    trace: JSON.parse(JSON.stringify(simTrace)),
+  });
   api.advice = () => (advice ? JSON.parse(JSON.stringify(advice)) : null);
   api.snapshot = () => JSON.parse(JSON.stringify(state));
   reset();

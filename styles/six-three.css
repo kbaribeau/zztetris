@@ -10,3 +10,18 @@
   top: 0;
   pointer-events: none;
 }
+
+/* Keep simulator settings within the shared wrapping toolbar on phones. */
+.lab-toolbar label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.lab-toolbar input {
+  width: 125px;
+  max-width: 100%;
+}
+.lab-toolbar select {
+  max-width: 100%;
+}

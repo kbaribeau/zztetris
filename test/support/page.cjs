@@ -50,6 +50,7 @@ const files = [
     'st-lab.js',
     'lab-player.js',
     'six-three-coach.js',
+    'six-three-simulation.js',
     'st-rules.js',
     'st-bag.js',
     'st-fixtures.js',

@@ -20,12 +20,49 @@
     </header>
     <main>
       <section class="lab-toolbar" aria-label="Practice session">
+        <label
+          >Mode
+          <select id="run-mode">
+            <option value="manual">Manual practice</option>
+            <option value="simulation">6–3 coach simulator</option>
+          </select></label
+        >
+        <label
+          >Simulator seed
+          <input
+            id="sim-seed"
+            type="number"
+            min="0"
+            max="4294967295"
+            step="1"
+            value="2026121801"
+        /></label>
+        <label
+          >Lock cap
+          <input
+            id="sim-cap"
+            type="number"
+            min="1"
+            max="10000"
+            step="1"
+            value="1000"
+        /></label>
         <button id="new">New run</button>
+        <button id="sim-run" disabled>Run coach</button>
+        <button id="sim-pause" disabled>Pause</button>
+        <button id="sim-step" disabled>Step one lock</button>
+        <p id="sim-status" role="status" class="lab-note">
+          Manual practice. Select simulator and start a new run to watch the
+          coach.
+        </p>
         <button id="undo">Undo last placement</button>
         <p class="lab-note">
           Undo restores the start of the previous placement, including Hold,
           with the same piece sequence. Up to 100 placements are retained. New
-          runs start empty.
+          runs start empty. Mode, seed and cap apply only to a new run.
+          Simulator stops at 100 eligible lines, its lock cap, or the first
+          unsupported/invalid result. Manual input pauses automatic play; it
+          never disables your controls.
         </p>
       </section>
       <div class="lab-field">
@@ -86,9 +123,9 @@
         </p>
         <p class="lab-note">
           Experimental bank-balance coach with six public locks of lookahead.
-          Tested runs are not a long-term guarantee. Lines are manual totals,
-          not milestone credit. No imports or saved runs in this slice; this run
-          cannot switch to ST.
+          Tested runs are not a long-term guarantee. Lines are actual cleared
+          totals, not milestone credit. No imports or saved runs in this slice;
+          this run cannot switch to ST.
         </p>
       </section>
       <section class="lab-controls" aria-label="Play controls">
@@ -112,6 +149,7 @@
     <script src="st-binding.js"></script>
     <script src="lab-player.js"></script>
     <script src="six-three-coach.js"></script>
+    <script src="six-three-simulation.js"></script>
     <script src="six-three.js"></script>
     <script src="navigation.js"></script>
   </body>

@@ -5,7 +5,7 @@ const fs = require('node:fs'),
   crypto = require('node:crypto');
 const R = require('../st-rules'),
   C = require('../six-three-coach'),
-  L = require('../lab-player');
+  S = require('../six-three-simulation');
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const source = Object.fromEntries(
   [
@@ -13,31 +13,12 @@ const source = Object.fromEntries(
     'lab-player.js',
     'six-three-coach.js',
     'six-three-worker.js',
+    'six-three-simulation.js',
     'scripts/simulate-six-three.cjs',
   ].map((f) => [f, hash(fs.readFileSync(path.join(__dirname, '..', f)))]),
 );
-function generator(seed) {
-  let value = seed >>> 0,
-    bag = [];
-  const random = () => {
-    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
-    return value / 4294967296;
-  };
-  return () => {
-    if (!bag.length) bag = L.bag(random);
-    return bag.shift();
-  };
-}
+const { generator, initial } = S;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function initial(draw) {
-  const s = R.createState({
-    rules: R.PROFILE.id,
-    active: draw(),
-    streamCursor: 1,
-  });
-  while (s.queue.length < 6) s.queue.push(draw());
-  return s;
-}
 function verify(directory) {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(directory, 'result.json')),
@@ -94,11 +75,16 @@ function verify(directory) {
   );
   console.log(JSON.stringify(receipt));
 }
-function run(protocolFile, directory) {
+function run(protocolFile, directory, single = false) {
   if (process.version !== 'v24.22.0') throw Error('Use pinned Node 24.22.0');
-  const bytes = fs.readFileSync(protocolFile),
+  const bytes = single
+      ? Buffer.from(JSON.stringify(protocolFile, null, 2))
+      : fs.readFileSync(protocolFile),
     protocol = JSON.parse(bytes);
-  if (protocol.seeds.length !== 20 || new Set(protocol.seeds).size !== 20)
+  if (
+    protocol.seeds.length !== (single ? 1 : 20) ||
+    new Set(protocol.seeds).size !== protocol.seeds.length
+  )
     throw Error('Exactly twenty distinct frozen seeds required');
   if (
     protocol.seeds.some(
@@ -173,30 +159,13 @@ function run(protocolFile, directory) {
         row.abstention = { reason: advice.reason, metrics: advice.metrics };
         break;
       }
-      if (!C.check(request, advice).valid)
-        throw Error('Coach returned invalid certificate');
-      const replay = R.replay(s, advice.path[0]);
-      if (!replay.valid || replay.events.length !== 1)
-        throw Error('Invalid lock');
-      const event = replay.events[0];
-      if (event.topOut) {
-        row.stop = 'topout';
+      const applied = S.lock(s, advice, draw);
+      if (!applied.valid) {
+        row.stop = applied.reason;
         break;
       }
-      if (
-        !C.validLayout(replay.state) ||
-        (event.lines && !C.eligibleClear(event))
-      ) {
-        row.stop = 'disallowed-lock';
-        break;
-      }
-      s = replay.state;
-      const reveals = [];
-      while (s.queue.length < 6) {
-        const piece = draw();
-        s.queue.push(piece);
-        reveals.push(piece);
-      }
+      const { event, reveals } = applied;
+      s = applied.state;
       fs.appendFileSync(
         traceFile,
         JSON.stringify({
@@ -238,8 +207,32 @@ function run(protocolFile, directory) {
 }
 const args = process.argv.slice(2);
 if (args[0] === '--verify' && args.length === 2) verify(args[1]);
-else if (args.length === 2) run(args[0], args[1]);
+else if (
+  args.length === 6 &&
+  args[0] === '--seed' &&
+  args[2] === '--max-locks' &&
+  args[4] === '--out'
+) {
+  const seed = Number(args[1]),
+    maxLocks = Number(args[3]);
+  generator(seed); // Reject invalid seeds before any work/output.
+  if (!Number.isSafeInteger(maxLocks) || maxLocks < 1 || maxLocks > 10000)
+    throw Error('Lock cap must be an integer from 1 to 10000');
+  run(
+    {
+      mode: 'single',
+      seeds: [seed],
+      preview: 6,
+      rules: R.PROFILE.id,
+      search: { ...C.DEFAULTS, workerWatchdogMs: 6500 },
+      episode: { maxLocks },
+      batchWallLimitMinutes: 30,
+    },
+    args[5],
+    true,
+  );
+} else if (args.length === 2) run(args[0], args[1]);
 else
   throw Error(
-    'Usage: node scripts/simulate-six-three.cjs PROTOCOL_JSON NEW_OUTPUT_DIRECTORY | --verify OUTPUT_DIRECTORY',
+    'Usage: node scripts/simulate-six-three.cjs --seed UINT32 --max-locks N --out NEW_DIRECTORY | PROTOCOL_JSON NEW_OUTPUT_DIRECTORY | --verify OUTPUT_DIRECTORY',
   );

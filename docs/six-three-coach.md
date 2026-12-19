@@ -71,3 +71,37 @@ indefinite-play guarantee or player-device latency promise. No ranking weights
 were tuned during these runs. The historical baseline also differs in work
 allowance and beam structure; use the matched 90,000-unit control when assessing
 lookahead depth.
+
+## Watch or simulate the coach
+
+The browser entry point is **six-three.html → Mode: 6–3 coach simulator → New
+run → Run coach**. Enter a seed and lock cap before New run. Step plays exactly
+one checked placement; Pause stops automatic play, and manual input also pauses
+it. Manual practice remains the default. There is no ST/6–3 strategy switch
+inside a run and no ST planner is loaded. The existing ST simulator is a CLI,
+not a browser simulator panel.
+
+The simulator uses the same six-three Worker and native lock/replay boundary
+as practice, with only active/Hold/six previews passed to the coach. Hidden
+seven-bag draws stay in the execution host. Each selected first lock is checked
+again before execution; subsequent advice is computed from the genuinely
+revealed successor. It stops on abstention, invalid advice, top-out, disallowed
+lock, 100 eligible lines or the selected lock cap. A Worker timeout is a stop,
+not a successful game. The browser's 6.5-second Worker watchdog remains active.
+Background tabs can delay simulation; displayed progress is not a latency
+benchmark. Manual intervention or Undo is practice, not a from-empty benchmark.
+
+For one reproducible run on pinned Node, without creating a twenty-seed panel:
+
+```
+node scripts/simulate-six-three.cjs --seed 2026121801 --max-locks 1000 --out /tmp/six-three-run
+node scripts/simulate-six-three.cjs --verify /tmp/six-three-run
+```
+
+The output directory must be new. It contains protocol/source hashes, JSONL
+requests/advice/actual events/reveals, result totals and a replay receipt. The
+CLI has a 30-minute single-run safety bound and checks elapsed decision time
+against 6.5 seconds after each synchronous call; unlike the browser Worker,
+it cannot interrupt a stuck synchronous call. One run is never labelled the
+20/20 milestone. The existing frozen-panel command is unchanged. Neither CLI
+mode changes ST simulation defaults or consumes ST proof/state.
