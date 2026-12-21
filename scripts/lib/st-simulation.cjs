@@ -258,11 +258,11 @@ function importCurrent(snapshot, position) {
     );
   return Context.forLive(current, { position });
 }
-// Record only clock samples used by post-lock proof recertification. The real
-// 150 ms budget is unchanged. Replay feeds the same samples through every
-// original proof check rather than trusting a recorded keep/drop decision.
-function commitmentClock(recorded) {
-  const replay = recorded !== undefined,
+// Sample the actual clock at each proof check, including its deadline origin.
+// Replay runs the same proofs instead of trusting a recorded keep/drop flag.
+function proofClock(recorded, kind) {
+  const wall = Date.now,
+    replay = recorded !== undefined,
     runs = replay ? clone(recorded) : [];
   if (
     !Array.isArray(runs) ||
@@ -276,7 +276,7 @@ function commitmentClock(recorded) {
     ) ||
     runs.reduce((n, r) => n + r[1], 0) > 1000000
   )
-    throw Error('Malformed commitment clock');
+    throw Error('Malformed ' + kind.toLowerCase() + ' clock');
   let index = 0,
     used = 0,
     exhausted = false;
@@ -285,7 +285,7 @@ function commitmentClock(recorded) {
       if (replay) {
         if (index >= runs.length) {
           exhausted = true;
-          throw Error('Commitment clock exhausted');
+          throw Error(kind + ' clock exhausted');
         }
         const value = runs[index][0];
         if (++used === runs[index][1]) {
@@ -294,7 +294,7 @@ function commitmentClock(recorded) {
         }
         return value;
       }
-      const value = Date.now(),
+      const value = wall(),
         last = runs.at(-1);
       if (last && last[0] === value) last[1]++;
       else runs.push([value, 1]);
@@ -302,10 +302,27 @@ function commitmentClock(recorded) {
     },
     finish() {
       if (replay && (exhausted || index !== runs.length || used))
-        throw Error('Commitment clock consumption diverged');
+        throw Error(kind + ' clock consumption diverged');
       return runs;
     },
   };
+}
+// Local observer only. The synchronous display proof also reads Date.now
+// directly to set its deadline. Sample it at the original call sites, with
+// identical option keys and unmodified planner, Worker and browser files.
+// No clock override is active in planner search, scoring or the UI.
+function observeDisplay(clock, call) {
+  if (!clock) return call();
+  const wall = Date.now;
+  try {
+    Date.now = clock.now;
+    const result = call();
+    assert.equal(Date.now, clock.now);
+    assert.equal(typeof result?.then, 'undefined');
+    return result;
+  } finally {
+    Date.now = wall;
+  }
 }
 function commitmentResult(advice) {
   const result = clone(advice);
@@ -497,7 +514,13 @@ function createSession(input, api = P) {
     },
     execute(
       advice,
-      { onCoach = () => {}, lock = actualLocks + 1, commitmentReplay } = {},
+      {
+        onCoach = () => {},
+        lock = actualLocks + 1,
+        commitmentReplay,
+        recordDisplay = false,
+        displayReplay,
+      } = {},
     ) {
       try {
         const proof = validateAdvice(state, advice);
@@ -578,7 +601,14 @@ function createSession(input, api = P) {
         let displayed = advice,
           event = null,
           commitmentCheck = null;
-        const actions = [];
+        const actions = [],
+          displayClocks = [];
+        if (
+          displayReplay !== undefined &&
+          (!Array.isArray(displayReplay) ||
+            displayReplay.length !== advice.witness.length - 1)
+        )
+          throw Error('Malformed display clock count');
         for (const action of advice.witness) {
           const before = publicObservation(state),
             prior = current,
@@ -676,7 +706,7 @@ function createSession(input, api = P) {
                 'Commitment admission diverged',
               );
             const clock = commitment
-              ? commitmentClock(commitmentReplay?.clock)
+              ? proofClock(commitmentReplay?.clock, 'Commitment')
               : null;
             const suffix = commitment
               ? api.continueCommitment(
@@ -714,15 +744,31 @@ function createSession(input, api = P) {
             adoptPlan(suffix);
             displayed = null;
           } else {
+            // One entry per pre-lock action. A skipped call is null. An
+            // executed proof that never reads the clock has an empty tape.
+            const tape = displayReplay?.[actions.length];
+            if (
+              displayReplay !== undefined &&
+              (displayed ? !Array.isArray(tape) : tape !== null)
+            )
+              throw Error('Display clock admission diverged');
+            const clock =
+              displayed && (recordDisplay || displayReplay !== undefined)
+                ? proofClock(tape, 'Display')
+                : null;
             const advanced = displayed
-              ? api.advance(publicObservation(state), displayed, action, {
-                  patternHistory,
-                  openingPhase: opening.active,
-                  openingSource: opening.source,
-                  obligationContext: Context.exportState(current),
-                  planContinuity: PlanContinuity.exportState(planContinuity),
-                })
+              ? observeDisplay(clock, () =>
+                  api.advance(publicObservation(state), displayed, action, {
+                    patternHistory,
+                    openingPhase: opening.active,
+                    openingSource: opening.source,
+                    obligationContext: Context.exportState(current),
+                    planContinuity: PlanContinuity.exportState(planContinuity),
+                  }),
+                )
               : null;
+            if (recordDisplay || displayReplay !== undefined)
+              displayClocks.push(clock ? clock.finish() : null);
             if (advanced) {
               displayed = advanced;
               previous = advanced;
@@ -738,7 +784,13 @@ function createSession(input, api = P) {
         assert.deepEqual(event, clone(proof.events[0]));
         assert.deepEqual(state.board, proof.state.board);
         assert.deepEqual(R.validate(state), []);
-        return { event, actions, coachBeforeLock, commitmentCheck };
+        return {
+          event,
+          actions,
+          coachBeforeLock,
+          commitmentCheck,
+          ...(recordDisplay && { displayClocks }),
+        };
       } catch (error) {
         pendingHandoffRecovery = null;
         openingForecast = null;
@@ -874,6 +926,7 @@ function runEpisode(
     kind: 'tracking-start',
     schemaVersion: 1,
     commitmentReplay: 'clock-tape-v1',
+    displayReplay: 'clock-tape-v1',
     leftLookupSchemaVersion: 1,
   });
   const leftShapes = LS.create(session.state.board),
@@ -966,6 +1019,7 @@ function runEpisode(
     let actual;
     try {
       actual = session.execute(advice, {
+        recordDisplay: true,
         lock: summary.locks + 1,
         onCoach: (coach, locked) =>
           coaches.enter(
@@ -1065,6 +1119,7 @@ function runEpisode(
       elapsedMs,
       event,
       actions: actual.actions,
+      displayClocks: actual.displayClocks,
       commitmentCheck: actual.commitmentCheck,
       after,
       opening: session.opening,
@@ -1181,7 +1236,9 @@ function replayRequest(request) {
 function replayRecords(input, records, api = P) {
   const session = createSession(input, api);
   let locks = 0,
-    clockTape = false;
+    clockTape = false,
+    displayTape = false,
+    headerSeen = false;
   const adviceAdvanceMismatches = [];
   // Per-input display retention has a real wall-clock budget. It does not
   // change the recorded uninterrupted witness or the rules state. Keep every
@@ -1200,7 +1257,12 @@ function replayRecords(input, records, api = P) {
   for (const record of records) {
     if (record.kind === 'tracking-start') {
       assert.equal(locks, 0, 'Late replay header');
-      assert.equal(clockTape, false, 'Repeated replay header');
+      assert.equal(headerSeen, false, 'Repeated replay header');
+      headerSeen = true;
+      if (Object.hasOwn(record, 'displayReplay')) {
+        assert.equal(record.displayReplay, 'clock-tape-v1');
+        displayTape = true;
+      }
       if (record.commitmentReplay !== undefined) {
         assert.equal(record.commitmentReplay, 'clock-tape-v1');
         clockTape = true;
@@ -1208,6 +1270,16 @@ function replayRecords(input, records, api = P) {
       continue;
     }
     if (record.kind !== 'lock') continue;
+    assert.equal(
+      Object.hasOwn(record, 'displayClocks'),
+      displayTape,
+      'Display clock header and record disagree',
+    );
+    if (displayTape)
+      assert(
+        Array.isArray(record.displayClocks),
+        'Missing display clock record',
+      );
     if (clockTape)
       assert.equal(
         Object.hasOwn(record, 'commitmentCheck') &&
@@ -1220,10 +1292,10 @@ function replayRecords(input, records, api = P) {
       replayRequest(record.request),
       'Public decision state diverged before lock ' + record.lock,
     );
-    const actual = session.execute(
-      record.advice,
-      clockTape ? { commitmentReplay: record.commitmentCheck } : {},
-    );
+    const actual = session.execute(record.advice, {
+      ...(clockTape && { commitmentReplay: record.commitmentCheck }),
+      ...(displayTape && { displayReplay: record.displayClocks }),
+    });
     assert.deepEqual(actual.event, record.event);
     assert.deepEqual(
       replayActions(actual.actions),
@@ -1242,16 +1314,19 @@ function replayRecords(input, records, api = P) {
     assert.deepEqual(publicObservation(session.state), record.after);
     locks++;
   }
+  if (displayTape)
+    assert.deepEqual(adviceAdvanceMismatches, [], 'Display retention diverged');
   return {
     mode: 'recorded-action-replay',
     locks,
     verified: true,
     commitmentReplay: clockTape ? 'clock-tape-v1' : 'legacy-live-clock',
+    displayReplay: displayTape ? 'clock-tape-v1' : 'legacy-live-clock',
     finalObservation: publicObservation(session.state),
     ignoredVolatileRequestFields: ['commitment.advice.metrics.elapsedMs'],
-    ignoredVolatileActionFields: ['adviceAdvanced'],
+    ignoredVolatileActionFields: displayTape ? [] : ['adviceAdvanced'],
     adviceAdvanceMismatches,
-    note: 'No planner search rerun; exact actions/events/draws/public state and non-timing request data are checked. Post-lock commitment proofs use recorded clock samples when present (legacy traces recheck against live time). Regenerated commitment duration and wall-clock display-retention flags are excluded from equality; every display-retention difference is reported. This verifies rapid uninterrupted recorded witnesses, not slower interactive replanning.',
+    note: 'No planner search rerun; exact actions/events/draws/public state and non-timing request data are checked. Recorded display clocks require exact retention flags and clock consumption; only legacy traces report wall-clock retention drift. Regenerated commitment duration is excluded. This verifies rapid uninterrupted recorded witnesses, not slower interactive replanning.',
   };
 }
 // Trust one current checkpoint and verify only its finite retained action tail.

@@ -208,12 +208,14 @@ function prepareCase(c, base) {
     const live = E.createSession(input),
       prefix = locks.filter((r) => r.lock < c.beforeLock);
     for (const r of prefix)
-      live.execute(
-        r.advice,
-        records[0]?.commitmentReplay === 'clock-tape-v1'
-          ? { commitmentReplay: r.commitmentCheck }
-          : {},
-      );
+      live.execute(r.advice, {
+        ...(records[0]?.commitmentReplay === 'clock-tape-v1' && {
+          commitmentReplay: r.commitmentCheck,
+        }),
+        ...(records[0]?.displayReplay === 'clock-tape-v1' && {
+          displayReplay: r.displayClocks,
+        }),
+      });
     const canonical = (q) => {
       const r = clone(q);
       if (r.commitment?.advice?.metrics)

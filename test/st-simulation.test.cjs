@@ -145,6 +145,11 @@ test('simulation/capped actual-action run replays without rerunning search', () 
   assert.equal(result.stop, 'lock-cap');
   assert.equal(result.censored, true);
   assert.equal(result.locks, 2);
+  // Explicit historical no-display-tape fixture. New clock traces must reject drift.
+  for (const record of records) {
+    delete record.displayReplay;
+    delete record.displayClocks;
+  }
   const replay = E.replayRecords(input, records, stub);
   assert.equal(replay.verified, true);
   assert.equal(replay.locks, 2);
@@ -371,7 +376,7 @@ test('simulation/replay ignores only regenerated commitment timing, never goals,
   }
 });
 
-test('simulation/replay reports timed display-retention drift without weakening game-state checks', () => {
+test('simulation/legacy replay reports timed display-retention drift without weakening game-state checks', () => {
   const input = E.makeInput('empty', 13, 2),
     records = [];
   const live = { ...stub, advance: (_state, advice) => advice };
@@ -380,6 +385,11 @@ test('simulation/replay reports timed display-retention drift without weakening 
     planner: (req) => hd(req.observation, true),
     onRecord: (r) => records.push(r),
   });
+  // Explicit historical no-display-tape fixture. New clock traces must reject drift.
+  for (const record of records) {
+    delete record.displayReplay;
+    delete record.displayClocks;
+  }
   const replay = E.replayRecords(input, records, stub);
   assert.equal(replay.verified, true);
   assert.equal(replay.locks, 2);
@@ -579,5 +589,72 @@ test('simulation/real resource recertification replays the recorded clock and re
     const corrupt = E.clone(records);
     corrupt[1].advice.continuation[1].event.lines = 4;
     assert.throws(() => E.replayRecords(fixture.input, corrupt), /Commitment/);
+  }
+});
+
+test('simulation/pre-lock clocks reproduce Hold/Left/CCW display and reject incomplete evidence', () => {
+  const input = E.makeInput('empty', 13, 1);
+  for (const retain of [true, false]) {
+    const records = [],
+      calls = [];
+    const api = {
+      ...stub,
+      advance(_state, advice, action) {
+        const a = Date.now(),
+          b = Date.now();
+        calls.push(action);
+        return retain && b - a < 150 ? advice : null;
+      },
+    };
+    const original = Date.now;
+    let now = 1000;
+    try {
+      Date.now = () => ++now;
+      E.runEpisode(input, {
+        api,
+        planner(req) {
+          const witness = ['HOLD', 'L', 'CCW', 'HD'];
+          const proof = R.replay(req.observation, witness);
+          assert(proof.valid);
+          return {
+            ...hd(req.observation, true),
+            witness,
+            target: proof.events[0].target,
+          };
+        },
+        onRecord: (r) => records.push(r),
+      });
+    } finally {
+      Date.now = original;
+    }
+    const row = records.find((r) => r.kind === 'lock');
+    assert(row);
+    assert.equal(row.displayClocks.length, 3);
+    assert.deepEqual(calls, retain ? ['HOLD', 'L', 'CCW'] : ['HOLD']);
+    assert.equal(row.displayClocks[1] === null, !retain);
+    const replay = E.replayRecords(input, records, api);
+    assert.equal(replay.displayReplay, 'clock-tape-v1');
+    assert.deepEqual(replay.ignoredVolatileActionFields, []);
+    assert.equal(Date.now, original);
+    for (const mutate of [
+      (r) => delete r.displayClocks,
+      (r) => r.displayClocks.pop(),
+      (r) => (r.displayClocks[0] = null),
+      (r) => (r.displayClocks[0] = []),
+      (r) => r.displayClocks[0].push([9999, 1]),
+      (r) => (r.actions[0].adviceAdvanced = !r.actions[0].adviceAdvanced),
+    ]) {
+      const bad = E.clone(records);
+      mutate(bad.find((r) => r.kind === 'lock'));
+      assert.throws(() => E.replayRecords(input, bad, api));
+      assert.equal(Date.now, original);
+    }
+    const old = E.clone(records);
+    delete old.find((r) => r.kind === 'tracking-start').displayReplay;
+    delete old.find((r) => r.kind === 'lock').displayClocks;
+    assert.equal(
+      E.replayRecords(input, old, api).displayReplay,
+      'legacy-live-clock',
+    );
   }
 });
