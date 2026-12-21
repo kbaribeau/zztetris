@@ -69,6 +69,7 @@
           CCW: 'CCW',
           R180: '180°',
           HD: 'Hard drop',
+          HOLD: 'Hold',
         };
         return (names[action] || action) + (count > 1 ? ' ×' + count : '');
       })
@@ -111,7 +112,7 @@
     $('status').textContent = state.topOut
       ? 'Game over. Restart or undo to try again.'
       : locks >= C.stepCount && !broken
-        ? 'Drill complete: four T-spin Triples. You can keep playing or restart.'
+        ? 'Drill complete: eight T-spin Triples. You can keep playing or restart.'
         : broken
           ? 'Off the checked route. Manual play is still available. Undo or restart for advice.'
           : !coachEnabled
@@ -177,7 +178,7 @@
       if (history.length > 100) history.shift();
       turnStart = null;
       const e = state.lastEvent;
-      if (locks < C.stepCount && (!C.matchesDrillLock(e, locks) || state.hold))
+      if (locks < C.stepCount && !C.matchesDrillLock(e, locks, state))
         broken = true;
       locks++;
       lines += e.lines;
@@ -203,7 +204,7 @@
     if (
       !replay.valid ||
       replay.events.length !== 1 ||
-      !C.matchesDrillLock(replay.events[0], locks)
+      !C.matchesDrillLock(replay.events[0], locks, replay.state)
     )
       return;
     for (const action of actions) input(action);

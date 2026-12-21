@@ -7,7 +7,7 @@ const C = require('../infinite-tst-coach.js');
 const { withPage } = require('./support/page.cjs');
 const { settings } = require('./support/pages.cjs');
 
-test('Infinite TST: empty start replays the first four reference Triples', () => {
+test('Infinite TST: empty start replays the first eight reference Triples', () => {
   let state = C.newDrill();
   assert.ok(state.board.every((row) => row === '..........'));
   assert.equal(C.stream.length % 7, 0);
@@ -27,9 +27,12 @@ test('Infinite TST: empty start replays the first four reference Triples', () =>
   const { Field } = load(2);
   const field = Field.create();
   const clears = [];
+  const holds = [];
+  let cursor = 7;
   for (let i = 0; i < C.stepCount; i++) {
     const advice = C.decide(state, i);
     assert.equal(advice.kind, 'supported', 'step ' + (i + 1));
+    if (advice.actions[0] === 'HOLD') holds.push(i + 1);
     const replay = R.replay(state, advice.actions);
     assert.equal(replay.valid, true);
     assert.equal(replay.events.length, 1);
@@ -57,15 +60,19 @@ test('Infinite TST: empty start replays the first four reference Triples', () =>
       clears.push([i + 1, event.lines, event.spin, event.target.rotation]);
     else assert.equal(event.spin, 'none');
     state = replay.state;
-    const next = C.stream[i + 7];
-    if (next) state.queue.push(next);
+    while (state.queue.length < 6) state.queue.push(C.stream[cursor++]);
   }
   assert.deepEqual(clears, [
     [21, 3, 'full', 1],
     [23, 3, 'full', 1],
     [35, 3, 'full', 3],
     [39, 3, 'full', 3],
+    [55, 3, 'full', 1],
+    [59, 3, 'full', 1],
+    [65, 3, 'full', 3],
+    [76, 3, 'full', 3],
   ]);
+  assert.deepEqual(holds, [40, 47, 55, 63, 70]);
   assert.equal(state.queue.length, 6);
   assert.match(C.decide(state, C.stepCount).reason, /complete/);
 });
@@ -110,10 +117,22 @@ test('Infinite TST page: can play advice, keep playing off-route, undo and resta
     g.element('#undo').click();
     assert.equal(snap().broken, false);
     assert.equal(g.element('#play-advice').disabled, false);
-    for (let i = 0; i < C.stepCount; i++) g.element('#play-advice').click();
-    assert.equal(snap().locks, C.stepCount);
-    assert.equal(snap().lines, 12);
+    for (let i = 0; i < 39; i++) g.element('#play-advice').click();
     assert.equal(snap().triples, 4);
+    assert.equal(snap().advice.actions[0], 'HOLD');
+    g.element('[data-action="HOLD"]').click();
+    assert.equal(snap().state.hold, 'J');
+    assert.ok(!snap().advice.actions.includes('HOLD'));
+    g.element('#play-advice').click();
+    assert.equal(snap().locks, 40);
+    g.element('#undo').click();
+    assert.equal(snap().locks, 39);
+    assert.equal(snap().state.hold, null);
+    assert.equal(snap().advice.actions[0], 'HOLD');
+    for (let i = 39; i < C.stepCount; i++) g.element('#play-advice').click();
+    assert.equal(snap().locks, C.stepCount);
+    assert.equal(snap().lines, 24);
+    assert.equal(snap().triples, 8);
     assert.match(g.element('#status').textContent, /Drill complete/);
     assert.equal(g.element('#play-advice').disabled, true);
     assert.equal(g.element('[data-action="HD"]').disabled, false);

@@ -7459,6 +7459,26 @@
         n.continuationChecked = true;
         return true;
       };
+      // Restrict payment comparisons to a verified midgame ledger. Never
+      // displace opening, cleanup, Left repair or active Reset obligations.
+      const currentLedger = options.obligationContext?.state;
+      const freeToComparePayments =
+        options.openingPhase === false &&
+        summary.reset?.status === 'inactive' &&
+        currentLedger?.account?.allocationVerified &&
+        !currentLedger.leftGoals.length &&
+        !currentLedger.center.debt.length &&
+        !initial.coveredRepair?.cells?.length &&
+        !options.previous &&
+        !options.constructionPrevious &&
+        !cleanupCommitment &&
+        !preparation &&
+        !preparationUnresolved;
+      const noSavedPayment =
+        freeToComparePayments &&
+        !options.commitment &&
+        !commitment &&
+        !rootResource.pendingCenter.length;
       const currentLTargets = (summary.center?.pending || [])
         .filter((p) => p.family === 'SL' && p.rootId !== null)
         .map((p) => ({
@@ -7586,6 +7606,7 @@
       base.metrics.completedBeamDepth = root.complete ? 1 : 0;
       remember(best);
       // References only: do not change ordinary beam generation or proof scheduling.
+      let pairedS = null;
       let layer = diversify(frontier, width),
         comparisonLayer = frontier;
       const centerPair =
@@ -7666,13 +7687,122 @@
         }
         if (next.length) {
           const beforeIncomplete = screening.unfinished + screening.budgetStops;
-          const candidate = cleanBest(
+          let candidate = cleanBest(
             next,
             depth < maxDepth ? screeningAllowance : Infinity,
           );
           const screeningComplete =
             screening.unfinished + screening.budgetStops === beforeIncomplete;
           remember(candidate);
+          // The last public draw can release a held T before Reset. Use
+          // only a checked full double and still run normal final admission.
+          if (
+            options[resetScoringExtension] &&
+            candidate &&
+            raw.hold === 'T' &&
+            depth === raw.queue.length + 1 &&
+            noSavedPayment &&
+            !currentLedger.dPending &&
+            candidate.continuationChecked &&
+            candidate.qualified &&
+            candidate.assessment.regionalSupport &&
+            candidate.assessment.maxHeight < 20 &&
+            candidate.assessment.right.entry?.status !== 'unresolved-budget' &&
+            !candidate.coveredRepairDebt.length &&
+            candidate.path.at(-1).structuralEvidence.allocation ===
+              'scoring-double' &&
+            candidate.path.at(-1).event.spin === 'full' &&
+            candidate.path.at(-1).event.lines === 2 &&
+            holdCount(candidate.path.at(-1)) === 1 &&
+            candidate.path.slice(0, -1).every((p) => !holdCount(p)) &&
+            publicDrawHorizon(raw, candidate.path, summary)
+          ) {
+            const path = candidate.path,
+              t = path.at(-1);
+            // Stopping on a peer leaves this exact extension of the
+            // previous admission intact. Do not credit a completed layer.
+            if (
+              !complete &&
+              stopped &&
+              best &&
+              best === admittedNode &&
+              best.path.length === depth - 1 &&
+              best.path.at(-1).structuralEvidence.allocation ===
+                'right-cap-preparation' &&
+              best.path.every((p, i) => p === path[i] && !p.event.lines) &&
+              !best.resources.pendingCenter.length &&
+              !best.coveredRepairDebt.length &&
+              !candidate.resources.pendingCenter.length &&
+              !candidate.resourceRepair?.waitingStage &&
+              !leftIJobs(candidate.state.board)
+            ) {
+              best = candidate;
+              base.metrics.heldCapExtension = {
+                prefix: depth - 1,
+                locks: depth,
+              };
+            }
+            // If a Tetris and this same double leave a new S waiting
+            // on an unshown L, prefer a unique, debt-free Left S sibling.
+            const repair = candidate.resourceRepair;
+            if (
+              complete &&
+              candidate === admittedNode &&
+              !stopped &&
+              path[0].event.lines === 4 &&
+              repair?.waitingStage &&
+              repair.publicDrawsExhausted &&
+              !repair.path.length &&
+              path.at(-2).event.type === 'S' &&
+              path.at(-2).structuralEvidence.allocation ===
+                'center-partner-preparation' &&
+              candidate.resources.pendingCenter.length === 1 &&
+              candidate.resources.pendingCenter[0].family === 'SL' &&
+              candidate.resources.pendingCenter[0].rootId === repair.rootId
+            ) {
+              const prefix = path.slice(0, -2),
+                same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+              const matches = next.filter((n) => {
+                const s = n.path.at(-2),
+                  end = n.path.at(-1);
+                return (
+                  prefix.every((p, i) => p === n.path[i]) &&
+                  s.event.type === 'S' &&
+                  !holdCount(s) &&
+                  !s.event.lines &&
+                  s.structuralEvidence.allocation === 'left-filler' &&
+                  s.event.cells.every(([x]) => x < 4) &&
+                  same(end.witness, t.witness) &&
+                  same(end.event, t.event) &&
+                  !s.structuralEvidence.newlyCovered &&
+                  !leftIJobs(s.state.board) &&
+                  !leftIJobs(n.state.board) &&
+                  !n.coveredRepairDebt.length &&
+                  !n.resources.pendingCenter.length &&
+                  !n.resources.violations.length &&
+                  n.notchValid &&
+                  !n.cycleDebt &&
+                  certifiedCavities(n) &&
+                  n.qualified &&
+                  n.assessment.right.entry?.status !== 'unresolved-budget' &&
+                  n.assessment.maxHeight < 20 &&
+                  n.assessment.regionalSupport
+                );
+              });
+              const room = () =>
+                base.metrics.nodes < searchLimit && now() < searchDeadline;
+              if (
+                matches.length === 1 &&
+                room() &&
+                certifyContinuation(matches[0]) &&
+                !matches[0].resourceRepair?.waitingStage &&
+                room()
+              ) {
+                base.metrics.closedBeforeDouble = { sId: repair.rootId };
+                candidate = matches[0];
+              }
+            }
+          }
           base.metrics.depth = Math.max(base.metrics.depth, depth);
           // Unknown competing endpoint proofs limit coverage, not this candidate's
           // own positive certificate. Preserve the completed expansion-layer choice;
@@ -7962,6 +8092,78 @@
           }
         }
 
+        // Two paths with the same first J can both leave the same O
+        // unpaid. Use just one of those slots to carry the admitted O/J
+        // through the visible S/L payment. Do not increase beam width.
+        if (
+          complete &&
+          !stopped &&
+          best &&
+          best === admittedNode &&
+          best.path.length === depth &&
+          !layer.includes(best) &&
+          noSavedPayment &&
+          !options[resetScoringExtension] &&
+          raw.hold === 'J' &&
+          raw.active?.type === 'O' &&
+          !raw.queue.includes('I') &&
+          best.state.hold === 'T' &&
+          best.continuationChecked &&
+          !best.coveredRepairDebt.length &&
+          !best.resourceRepair?.waitingStage &&
+          best.path[0].event.type === 'J' &&
+          best.path[0].structuralEvidence.allocation === 'left-filler' &&
+          best.path[0].event.cells.every(([x]) => x < 4) &&
+          best.path.every(
+            (p) =>
+              !p.event.lines &&
+              !p.structuralEvidence.newlyCovered &&
+              !leftIJobs(p.state.board),
+          ) &&
+          publicDrawHorizon(raw, best.path, summary)
+        ) {
+          const last = best.path.at(-1),
+            prior = best.path.at(-2);
+          const staged =
+            last.event.type === 'S' &&
+            last.structuralEvidence.allocation ===
+              'center-partner-preparation' &&
+            prior.event.type === 'J' &&
+            prior.structuralEvidence.allocation === 'center-completion' &&
+            best.resources.pendingCenter.length === 1 &&
+            best.resources.pendingCenter[0].family === 'SL' &&
+            best.resourceRepair?.path?.length === 1 &&
+            best.resourceRepair.path[0].event.type === 'L' &&
+            best.state.active?.type === 'L' &&
+            best.state.queue[0] === 'Z';
+          const closed =
+            pairedS &&
+            depth === pairedS.path.length + 1 &&
+            pairedS.path.every((p, i) => p === best.path[i]) &&
+            last.event.type === 'L' &&
+            last.structuralEvidence.allocation === 'center-completion' &&
+            best.state.active?.type === 'Z' &&
+            !best.resources.pendingCenter.length;
+          if (staged || closed) {
+            const slots = layer.filter(
+              (n) =>
+                n.path[0] === best.path[0] &&
+                n.state.hold === best.state.hold &&
+                n.resources.pendingCenter.some(
+                  (p) =>
+                    p.family === 'OJ' &&
+                    p.rootId === summary.instances.active.id,
+                ),
+            );
+            if (slots.length > 1) {
+              layer[layer.lastIndexOf(slots.at(-1))] = best;
+              if (staged) {
+                pairedS = best;
+                base.metrics.retainedCenterPayment = { staged: depth };
+              } else base.metrics.retainedCenterPayment.paid = depth;
+            }
+          }
+        }
         traceLayer(next, layer, depth, complete);
       }
       if (
@@ -8194,6 +8396,58 @@
             proof.path?.some((p) => p.event.type === 'L'),
           );
           if (pendingLCompletionPreserved) replacement = false;
+        }
+        // An O detour can close the same S with the very same L later
+        // but spend the only visible I filling the well it just created.
+        // Keep only the admitted one-lock payment, never a projected tail.
+        if (
+          replacement &&
+          !options.disableTimelyScoring &&
+          !options[resetScoringExtension] &&
+          s.active.type === 'L' &&
+          s.hold === 'O' &&
+          s.canHold &&
+          freeToComparePayments &&
+          !currentLedger.dPending &&
+          !stopped &&
+          currentLTargets.length === 1 &&
+          rootResource.pendingCenter.length === 1 &&
+          admittedNode === commitment &&
+          commitment.path.length === 1 &&
+          currentLClosureLocks(commitment)[0] === 1 &&
+          !commitment.path[0].event.lines &&
+          !commitment.coveredRepairDebt.length &&
+          !commitment.resources.pendingCenter.length &&
+          !commitment.resourceRepair?.waitingStage &&
+          !leftIJobs(s.board) &&
+          !leftIJobs(commitment.state.board) &&
+          raw.queue.filter((t) => t === 'I').length === 1 &&
+          fresh.path[0].event.type === 'O' &&
+          fresh.path[0].structuralEvidence.allocation === 'left-filler' &&
+          !fresh.resources.pendingCenter.length &&
+          !fresh.resourceRepair?.waitingStage &&
+          !fresh.coveredRepairDebt.length &&
+          fresh.path.every(
+            (p) => !p.event.lines && !p.structuralEvidence.newlyCovered,
+          )
+        ) {
+          const [payment] = currentLClosureLocks(fresh);
+          const last = fresh.path.at(-1);
+          const draw = publicDrawHorizon(raw, fresh.path, summary);
+          if (
+            payment > 1 &&
+            draw &&
+            draw.placed[payment - 1] === summary.instances.active.id &&
+            leftWellColumn(fresh.path[0].state.board, last.event) !== null &&
+            !leftIJobs(fresh.state.board)
+          ) {
+            pendingLCompletionPreserved = true;
+            replacement = false;
+            base.metrics.immediateSLPayment = {
+              deferred: payment,
+              leftI: draw.placed.at(-1),
+            };
+          }
         }
         // Only the pre-entry Reset comparison may expose a longer scoring proof
         // that literally executes the entire checked saved prefix first. This is
