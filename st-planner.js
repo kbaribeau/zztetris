@@ -270,6 +270,35 @@
       }
       return Provider.withOptions(state, options);
     }
+    // A literal payment of an authenticated retained SL target is not new
+    // unsupported construction merely because the post-clear motif is absent.
+    // It cannot erase an unrelated earlier departure, manufacture a stage, or
+    // forgive a lost target: exact generated geometry and actual closure agree.
+    function paysRetainedSL(virtual, event, projected, next) {
+      return (
+        event.type === 'L' &&
+        event.lines === 0 &&
+        projected.pendingCenter.some(
+          (p) =>
+            p.family === 'SL' &&
+            Number.isInteger(p.rootId) &&
+            p.rootId > 0 &&
+            !p.lost &&
+            !next.pendingCenter.some((q) => q.rootId === p.rootId) &&
+            p.alternatives.some(
+              (a) =>
+                a.piece === 'L' &&
+                centerCellsKey(a.cells) === centerCellsKey(event.cells),
+            ) &&
+            S.geometry(virtual.board).center.completions.some(
+              (c) =>
+                S.supportedCenterCompletion(c, [p]) &&
+                c.piece === 'L' &&
+                centerCellsKey(c.cells) === centerCellsKey(event.cells),
+            ),
+        )
+      );
+    }
     function checkedResourceEndpoint(raw, path, options = {}) {
       if (!options.resourceInput)
         options = prepareResourceOptions(raw, options);
@@ -347,32 +376,7 @@
             projected,
           ),
           event = r.events[0];
-        // A literal payment of an authenticated retained SL target is not new
-        // unsupported construction merely because the post-clear motif is absent.
-        // It cannot erase an unrelated earlier departure, manufacture a stage, or
-        // forgive a lost target: exact generated geometry and actual closure agree.
-        const exactSL =
-          event.type === 'L' &&
-          event.lines === 0 &&
-          projected.pendingCenter.some(
-            (p) =>
-              p.family === 'SL' &&
-              Number.isInteger(p.rootId) &&
-              p.rootId > 0 &&
-              !p.lost &&
-              !next.pendingCenter.some((q) => q.rootId === p.rootId) &&
-              p.alternatives.some(
-                (a) =>
-                  a.piece === 'L' &&
-                  centerCellsKey(a.cells) === centerCellsKey(event.cells),
-              ) &&
-              S.geometry(virtual.board).center.completions.some(
-                (c) =>
-                  S.supportedCenterCompletion(c, [p]) &&
-                  c.piece === 'L' &&
-                  centerCellsKey(c.cells) === centerCellsKey(event.cells),
-              ),
-          );
+        const exactSL = paysRetainedSL(virtual, event, projected, next);
         const center = S.geometry(r.state.board, { notches }).center;
         if (
           event.lines === 0 &&
@@ -6742,6 +6746,39 @@
           )
         );
       }
+      // After a clear, an observed S may still own its exact L landing
+      // even when the translated level base lacks a reference motif. Reuse
+      // that payment at the actual root, with the held O and a visible J
+      // available for the next pair. Never infer a job from the shape.
+      function retainedCenterPayment(p) {
+        if (
+          p.event.type !== 'L' ||
+          p.event.lines ||
+          s.active?.type !== 'L' ||
+          s.hold !== 'O' ||
+          !s.canHold ||
+          options.allowHold === false ||
+          options.openingPhase !== false ||
+          options.commitment ||
+          options.previous ||
+          options.constructionPrevious ||
+          !resourceKnown(raw, options) ||
+          summary.reset?.status !== 'inactive' ||
+          summary.coveredRepair?.cells?.length ||
+          summary.center?.debt?.length ||
+          rootResource.pendingCenter.length !== 1 ||
+          !options.obligationContext?.inventory?.queue?.some(
+            (t) => t.type === 'J',
+          )
+        )
+          return false;
+        const next = M.step(s, p, rootResource);
+        return (
+          !next.violations.length &&
+          !next.pendingCenter.length &&
+          paysRetainedSL(s, p.event, rootResource, next)
+        );
+      }
       function candidateNode(p, parent, index) {
         const reason = !S.canonicalClear(p.event)
           ? 'noncanonical-clear'
@@ -6753,7 +6790,8 @@
                     parent?.state ?? s,
                     p,
                     parent?.notches ?? initial.notches,
-                  )
+                  ) &&
+                  (parent || !retainedCenterPayment(p))
                 ? 'center-policy'
                 : null;
         if (reason) {
@@ -6797,7 +6835,8 @@
               (p) =>
                 S.canonicalClear(p.event) &&
                 !spendsReservedT(p) &&
-                ordinaryCenterEligible(s, p, initial.notches),
+                (ordinaryCenterEligible(s, p, initial.notches) ||
+                  retainedCenterPayment(p)),
             )
             .map((p, i) => nodeFor(p, null, initial, i, readAssessment, true))
             .filter((n) => n && n.notchValid && n.cycleDebt === 0);
@@ -7005,6 +7044,220 @@
         return chosen;
       }
 
+      // Both comparisons require an unencumbered held L and a known allocation.
+      // A saved scoring commitment is handled separately at replacement time.
+      function freeHeldL() {
+        const ledger = options.obligationContext?.state;
+        return (
+          s.hold === 'L' &&
+          s.canHold &&
+          options.allowHold !== false &&
+          options.openingPhase === false &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          !options.disableConstruction &&
+          !options[resetScoringExtension] &&
+          ledger?.account?.allocationVerified &&
+          !ledger.dPending &&
+          !ledger.leftGoals?.length &&
+          summary.reset?.status === 'inactive' &&
+          !summary.center?.debt?.length &&
+          !ledger.center?.debt?.length &&
+          !preparation &&
+          !preparationUnresolved &&
+          !cleanupCommitment &&
+          !initial.coveredRepair?.cells?.length &&
+          !rootResource.pendingCenter.length &&
+          !rootResource.hangingS.length &&
+          !rootResource.hangingL.length &&
+          Number.isInteger(rootResource.active.bag) &&
+          rootResource.active.bag === rootResource.hold?.bag &&
+          !leftIJobs(s.board)
+        );
+      }
+      function paymentRoom() {
+        return (
+          !stopped && base.metrics.nodes < searchLimit && now() < searchDeadline
+        );
+      }
+      function clearPayment(n) {
+        return (
+          n &&
+          n.notchValid &&
+          !n.cycleDebt &&
+          !n.coveredRepairDebt.length &&
+          !n.resources.violations.length &&
+          !n.path.at(-1).structuralEvidence.newlyCovered &&
+          !leftIJobs(n.state.board) &&
+          n.assessment.maxHeight < 20 &&
+          n.assessment.regionalSupport
+        );
+      }
+
+      // When the two L pieces can exchange jobs, use the earlier S on Left
+      // before spending the later L. Preserve both O roles and the Right setup.
+      function earlierLeftS(route, reply, metrics) {
+        const old = route.path,
+          proof = reply.evidence;
+        if (
+          s.active?.type !== 'O' ||
+          options.commitment ||
+          !freeHeldL() ||
+          !root.complete ||
+          metrics.incomplete ||
+          old.length < 6 ||
+          proof.verifiedLocks !== old.length ||
+          proof.knownPieceHorizon !== old.length ||
+          !proof.cycleResources.outstandingPocket ||
+          route.state.hold !== 'T' ||
+          route.state.active ||
+          !paymentRoom()
+        )
+          return;
+        const fixes = route.assessment.structure.left.completions;
+        if (
+          !fixes.length ||
+          fixes.some((c) => c.piece !== 'T' && c.piece !== 'Z')
+        )
+          return;
+        const left = (p) => p.event.cells.every(([x]) => x < 4);
+        if (
+          old.some((p) => p.event.lines || p.structuralEvidence.newlyCovered) ||
+          old[0].event.type !== 'L' ||
+          old[1].event.type !== 'O' ||
+          old[0].structuralEvidence.allocation !==
+            'center-partner-preparation' ||
+          old[1].structuralEvidence.allocation !== 'center-completion' ||
+          !old.slice(2, 6).every(left) ||
+          old[2].event.type !== 'O' ||
+          old[3].event.type !== 'L' ||
+          old[4].event.type !== 'S' ||
+          old[5].event.type !== 'S' ||
+          old.slice(6).some((p) => p.event.cells.some(([x]) => x < 7))
+        )
+          return;
+        const draw = publicDrawHorizon(raw, old, summary);
+        if (!draw || route.resources.hangingS.length) return;
+        let r = rootResource;
+        for (let i = 0; i < 4; i++)
+          r = M.step(i ? old[i - 1].state : s, old[i], r);
+        if (
+          !draw.placed
+            .slice(4, 6)
+            .every((id) => r.hangingS.some((t) => t.id === id))
+        )
+          return;
+
+        // The two O pieces cannot be interchanged by type. Check every
+        // identity after Hold, including the held T at the end.
+        const order = [0, 4, 2, 3, 1, 5],
+          ids = draw.placed.map((id, i) => draw.placed[order[i] ?? i]);
+        const same = (u, v) => JSON.stringify(u) === JSON.stringify(v);
+        function compare() {
+          let layer = [null];
+          for (let i = 0; i < old.length; i++) {
+            const next = [];
+            for (const parent of layer) {
+              if (!paymentRoom()) return;
+              const moves = parent
+                ? enumerate(parent.state, null, parent.notches)
+                : root;
+              if (!moves.complete || !paymentRoom()) return;
+              for (const [k, p] of moves.placements.entries()) {
+                if (
+                  p.event.lines ||
+                  p.event.type !== old[order[i] ?? i].event.type
+                )
+                  continue;
+                if (i === 3 || i === 4) {
+                  if (!same(p.event, old[i - 3].event)) continue;
+                } else if (
+                  i < 6
+                    ? !left(p)
+                    : !same(p.event, old[i].event) ||
+                      !same(p.witness, old[i].witness)
+                )
+                  continue;
+                const n = candidateNode(
+                  { ...p },
+                  parent,
+                  parent?.rootIndex ?? k,
+                );
+                if (
+                  !clearPayment(n) ||
+                  n.dependencyDebt ||
+                  n.resources.hangingS.length > (i === 1 ? 0 : 1)
+                )
+                  continue;
+                const h = publicDrawHorizon(raw, n.path, summary);
+                if (h && same(h.placed, ids.slice(0, i + 1))) next.push(n);
+              }
+            }
+            layer = qualify(next)
+              .filter(
+                (n) =>
+                  n.qualified &&
+                  certifiedCavities(n) &&
+                  n.assessment.right.entry?.status !== 'unresolved-budget',
+              )
+              .sort(compareConstruction)
+              .slice(0, width);
+            if (!layer.length || !paymentRoom()) return;
+          }
+          for (const n of layer) {
+            if (
+              !n.assessment.structure.left.completions.some((c) =>
+                ['L', 'J', 'O', 'S'].includes(c.piece),
+              ) ||
+              n.assessment.maxHeight > route.assessment.maxHeight ||
+              n.assessment.sealed > route.assessment.sealed ||
+              !same(publicDrawHorizon(raw, n.path, summary), {
+                ...draw,
+                placed: ids,
+              })
+            )
+              continue;
+            if (!paymentRoom()) return;
+            const checked = options[contourRouteAdmission](
+              describeNode(cloneNode(n), false),
+              searchLimit,
+              searchDeadline,
+            );
+            base.metrics.nodes = checked.metrics?.nodes ?? base.metrics.nodes;
+            const e = checked.evidence,
+              r = e?.resourceObligations;
+            if (
+              checked.target &&
+              paymentRoom() &&
+              e.verifiedLocks === old.length &&
+              e.gapAccess?.reachable &&
+              e.channel?.openBelowStack &&
+              !e.dependencyDebt &&
+              !e.pendingLStage &&
+              same(e.cycleResources, proof.cycleResources) &&
+              r?.status === 'checked' &&
+              [
+                'pendingCenter',
+                'hangingS',
+                'hangingL',
+                'unclassifiedS',
+                'unclassifiedL',
+              ].every((k) => r[k]?.length === 0)
+            )
+              return checked;
+          }
+        }
+        const before = base.metrics.nodes,
+          alternative = compare();
+        metrics.incomplete = !paymentRoom();
+        metrics.sExposure = {
+          nodes: base.metrics.nodes - before,
+          selected: !!alternative && !metrics.incomplete,
+          incomplete: metrics.incomplete,
+        };
+        if (metrics.sExposure.selected) return alternative;
+      }
+
       // Recorded routes are a search lane, not a score bonus or admission waiver.
       // Half the remaining nodes/time stays available to the ordinary beam when
       // a lookup cannot be realized. Completed routes still pass every final check.
@@ -7160,6 +7413,7 @@
               .map((p, i) => candidateNode({ ...p }, null, i))
               .filter((n) => n?.leftRoutes.length),
             selected = null,
+            selectedRoute = null,
             comparison = null;
           try {
             for (
@@ -7220,6 +7474,7 @@
                   base.metrics.nodes <= searchLimit
                 ) {
                   selected = checked;
+                  selectedRoute = n;
                   routeMetrics.selected = true;
                   routeMetrics.locks = n.path.length;
                   selected.metrics.depth = n.path.length;
@@ -7305,11 +7560,31 @@
               selected.metrics.depth = 3;
               selected.metrics.completeDepth =
                 comparison.fallback.metrics.completeDepth;
+            } else if (s.hold === 'L') {
+              const earlier = earlierLeftS(
+                selectedRoute,
+                selected,
+                routeMetrics,
+              );
+              if (earlier) {
+                earlier.metrics.depth = selected.metrics.depth;
+                earlier.metrics.completeDepth = selected.metrics.completeDepth;
+                selected = earlier;
+                routeMetrics.selected = false;
+              }
             }
             selected.metrics = {
               ...selected.metrics,
               nodes: base.metrics.nodes,
               elapsedMs: Date.now() - started,
+              ...(routeMetrics.sExposure
+                ? {
+                    accessNodes: base.metrics.accessNodes,
+                    ...(base.metrics.searchStops
+                      ? { searchStops: base.metrics.searchStops }
+                      : {}),
+                  }
+                : {}),
               completedBeamDepth: routeMetrics.completedDepth || 0,
               contourRoutes: routeMetrics,
             };
@@ -8554,6 +8829,189 @@
             leftIChoice = proof.choice;
           }
         }
+        // A Left S can leave two I-only columns while one of the visible Is
+        // is needed for a Tetris. Pay that S before the same scoring moves.
+        if (
+          replacement &&
+          fresh &&
+          saved &&
+          fresh === best &&
+          s.active.type === 'S' &&
+          freeHeldL() &&
+          !leftIChoice &&
+          !options.disableTimelyScoring &&
+          paymentRoom()
+        ) {
+          const paid = coverCompetingWells(fresh, saved);
+          if (paid) best = fresh = paid;
+        }
+        function coverCompetingWells(line, prior) {
+          const p = line.path,
+            end = p.at(-1),
+            setup = p.at(-2);
+          if (
+            p.length < 6 ||
+            p.length !== prior.path.length ||
+            line.state.hold !== 'S' ||
+            line.coveredRepairDebt.length ||
+            line.resources.pendingCenter.length ||
+            p[0].event.type !== 'L' ||
+            p[0].structuralEvidence.allocation !==
+              'center-partner-preparation' ||
+            p[1].event.type !== 'S' ||
+            p[1].structuralEvidence.allocation !== 'left-filler' ||
+            leftIJobs(p[1].state.board) < 2 ||
+            !leftIJobs(line.state.board) ||
+            setup.event.type !== 'O' ||
+            setup.structuralEvidence.allocation !== 'center-completion' ||
+            end.event.type !== 'I' ||
+            end.structuralEvidence.allocation !== 'left-filler'
+          )
+            return;
+          const tail = p.slice(2, -2),
+            score = cycleResources(p);
+          if (
+            score.tsds !== 1 ||
+            score.quads !== 1 ||
+            score.iFillers !== 1 ||
+            tail.some(
+              ({ event: e }) =>
+                e.cells.some(([x]) => x < 7) &&
+                !(e.type === 'T' && e.spin === 'full' && e.lines === 2),
+            )
+          )
+            return;
+          const draw = publicDrawHorizon(raw, p, summary);
+          if (!draw || draw.active || draw.hold?.type !== 'S') return;
+          const pair = (completedSLLayers[1] || []).filter(
+            (n) =>
+              clearPayment(n) &&
+              n.qualified &&
+              n.path[0].event.type === 'S' &&
+              n.path[0].structuralEvidence.allocation ===
+                'center-partner-preparation' &&
+              n.path[1].event.type === 'L' &&
+              n.path[1].structuralEvidence.allocation === 'center-completion' &&
+              !n.resources.pendingCenter.length,
+          );
+          if (
+            pair.length !== 1 ||
+            !pair[0].continuationChecked ||
+            !paymentRoom()
+          )
+            return;
+          const observed = (base.metrics.closedSL = {
+            before: base.metrics.nodes,
+            open: leftIJobs(line.state.board),
+          });
+          const paid = transferScoringTail(pair[0], tail);
+          if (
+            !paid ||
+            paid.state.hold !== 'S' ||
+            paid.state.active?.type !== 'O' ||
+            !paymentRoom() ||
+            !certifyContinuation(paid) ||
+            !paymentRoom()
+          )
+            return;
+
+          // Keep O instead of the second S. Only a verified wait for that S
+          // can survive. The last I may land at a different height but must keep its column.
+          const moves = enumerate(paid.state, null, paid.notches),
+            choices = [];
+          if (!moves.complete || !paymentRoom()) return;
+          const column = end.event.cells[0][0],
+            placed = draw.placed.slice();
+          [placed[0], placed[1]] = [placed[1], placed[0]];
+          placed[placed.length - 2] = draw.hold.id;
+          if (column >= 4 || end.event.cells.some(([x]) => x !== column))
+            return;
+          for (const move of moves.placements) {
+            if (
+              move.event.type !== 'S' ||
+              move.event.lines ||
+              move.event.cells.some(([x]) => x < 4 || x >= 7)
+            )
+              continue;
+            const n = candidateNode(move, paid, paid.rootIndex);
+            if (!clearPayment(n)) continue;
+            const { witness } = end;
+            if (
+              !paymentRoom() ||
+              base.metrics.nodes + witness.length >= searchLimit
+            )
+              return;
+            base.metrics.nodes += witness.length;
+            const r = R.replay(n.state, witness),
+              e = r.events?.[0];
+            if (
+              !r.valid ||
+              r.state.topOut ||
+              r.events.length !== 1 ||
+              e.type !== 'I' ||
+              e.lines ||
+              e.cells.some(([x]) => x !== column)
+            )
+              continue;
+            const t = candidateNode(
+              {
+                state: r.state,
+                event: e,
+                target: e.target,
+                witness,
+                hold: !!holdCount(end),
+                holdCount: holdCount(end),
+                ...policyWitnesses(n.state),
+              },
+              n,
+              n.rootIndex,
+            );
+            if (
+              !clearPayment(t) ||
+              !certifiedCavities(t) ||
+              t.resources.pendingCenter.length !== 1 ||
+              t.resources.pendingCenter[0].rootId !== draw.hold.id
+            )
+              continue;
+            const h = publicDrawHorizon(raw, t.path, summary);
+            if (
+              !h ||
+              h.hold?.type !== 'O' ||
+              h.hold.id !== draw.placed.at(-2) ||
+              JSON.stringify(h) !==
+                JSON.stringify({ ...draw, placed, hold: h.hold }) ||
+              !coversResourceGoal(t, commitment) ||
+              !timelyReplacement(t, prior) ||
+              !timelyReplacement(t, line)
+            )
+              continue;
+            choices.push(t);
+          }
+          if (!choices.length || !paymentRoom()) return;
+          const eligible = qualify(choices).filter(
+            (n) =>
+              n.qualified &&
+              n.assessment.right.entry?.status !== 'unresolved-budget',
+          );
+          if (!eligible.length || !paymentRoom()) return;
+          const chosen = cleanBest(eligible);
+          if (
+            !paymentRoom() ||
+            !eligible.includes(chosen) ||
+            !chosen?.pendingLSelection ||
+            !chosen.resourceRepair?.waitingStage ||
+            chosen.resourceRepair.rootId !== draw.hold.id
+          )
+            return;
+          Object.assign(observed, {
+            after: base.metrics.nodes,
+            selected: true,
+            paid: rootResource.active.id,
+            waiting: draw.hold.id,
+          });
+          return chosen;
+        }
+
         // An otherwise stronger new line may spend the held O on Left,
         // creating more I-only jobs than it can service. Try the saved
         // filler and J payment with the same cap, I input and scoring T.
