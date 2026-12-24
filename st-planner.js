@@ -5876,6 +5876,10 @@
       };
       const pairBeam = savePairBeam();
       if (pairBeam) base.metrics.leftOPairBeam = true;
+      // A contour search only admits completed Left routes. Keep a
+      // reference to a settled double payment it explored on the way.
+      // A reference is neither an admission nor a new route.
+      let settledPairs = null;
       const routed = pairBeam ? null : tryContourRoutes();
 
       if (routed)
@@ -7589,6 +7593,44 @@
                   ? pair
                   : null;
               if (!stopped) routeMetrics.completedDepth = depth;
+              if (
+                depth === 4 &&
+                !stopped &&
+                !selected &&
+                s.active?.type === 'T' &&
+                s.hold === 'S' &&
+                s.canHold &&
+                raw.queue[3] === 'S' &&
+                raw.queue.includes('Z') &&
+                !raw.queue.includes('I') &&
+                !leftIJobs(s.board)
+              ) {
+                const paired = lane.filter(
+                  (n) =>
+                    n.qualified &&
+                    n.notchValid &&
+                    !n.cycleDebt &&
+                    n.assessment.regionalSupport &&
+                    n.assessment.maxHeight < 18 &&
+                    !n.coveredRepairDebt.length &&
+                    certifiedCavities(n) &&
+                    !n.resources.pendingCenter.length &&
+                    !n.resources.violations.length &&
+                    n.state.hold === 'T' &&
+                    n.state.active?.type === 'S' &&
+                    n.path.every(
+                      (p, i) =>
+                        !p.event.lines &&
+                        !p.structuralEvidence.newlyCovered &&
+                        p.event.cells.every(([x]) => x >= 4 && x < 7) &&
+                        p.structuralEvidence.allocation ===
+                          (i % 2
+                            ? 'center-completion'
+                            : 'center-partner-preparation'),
+                    ),
+                );
+                if (paired.length === 1) settledPairs = paired[0].path;
+              }
               const endpoints = lane
                 .filter(
                   (n) =>
@@ -8103,6 +8145,80 @@
         !commitment &&
         !cleanupCommitment &&
         supportSContext(raw, s, options, summary);
+      // Every attempted Left route wanted the only visible O. If none
+      // finished and a Center L reaches a double, the O may still be behind
+      // a second T. With one safe Left lock already admitted, expand to
+      // the choice of banking that T before repeating speculative repairs.
+      const deferCenterPayment = (next, depth) => {
+        const route = base.metrics.contourRoutes;
+        if (
+          s.active?.type !== 'L' ||
+          !s.hold ||
+          !s.canHold ||
+          s.hold === 'O' ||
+          !screening.enabled ||
+          !admittedNode ||
+          admittedNode.path.length !== 1 ||
+          admittedNode.path[0].event.lines ||
+          !admittedNode.path[0].event.cells.every(([x]) => x < 4) ||
+          !route?.attempted ||
+          route.completed ||
+          route.incomplete ||
+          !initial.leftRoutes.routes.every((r) => r.pieces.includes('O')) ||
+          options.openingPhase !== false ||
+          options.previous ||
+          options.commitment ||
+          options.constructionPrevious ||
+          cleanupCommitment ||
+          preparation ||
+          preparationUnresolved ||
+          !initial.right.slots.length
+        )
+          return false;
+
+        const { state, inventory } = options.obligationContext || {};
+        if (
+          state?.account?.reset?.status !== 'inactive' ||
+          !state.account.allocationVerified ||
+          state.center?.pending?.length !== 0 ||
+          state.center.debt?.length !== 0 ||
+          state.leftGoals?.length !== 0 ||
+          state.safety?.coveredCells?.length !== 0 ||
+          state.dPending ||
+          leftIJobs(s.board)
+        )
+          return false;
+
+        // With Hold occupied every lock consumes one preview. Ignore any
+        // inferred extension beyond the actual six pieces.
+        const shown = observe(raw).queue,
+          nextT = shown.indexOf('T', 1);
+        if (
+          shown[0] !== 'T' ||
+          nextT < 0 ||
+          depth > nextT + 1 ||
+          shown.indexOf('O') <= nextT ||
+          shown.indexOf('O') !== shown.lastIndexOf('O')
+        )
+          return false;
+        return next.some(
+          (n) =>
+            !holdCount(n.path[0]) &&
+            n.path[0].event.cells.every(([x]) => x >= 4 && x < 7) &&
+            n.path.some(
+              (p) => p.event.spin === 'full' && p.event.lines === 2,
+            ) &&
+            n.assessment.regionalSupport &&
+            !n.cycleDebt &&
+            certifiedCavities(n) &&
+            n.resources?.pendingCenter?.some(
+              (c) =>
+                c.rootId === inventory?.active?.id &&
+                c.family === 'LO' &&
+                !c.lost,
+            ),
+        );
+      };
       const completedSLLayers = root.complete ? [frontier] : [];
       const traceLayer = (nodes, chosen, depth, complete) => {
         if (!trace) return;
@@ -8174,11 +8290,17 @@
         }
         if (next.length) {
           const beforeIncomplete = screening.unfinished + screening.budgetStops;
-          let candidate = cleanBest(
-            next,
-            depth < maxDepth ? screeningAllowance : Infinity,
-          );
+          const defer =
+            complete &&
+            !stopped &&
+            depth < maxDepth &&
+            deferCenterPayment(next, depth);
+          if (defer) (screening.deferredForCenterO ??= []).push(depth);
+          let candidate = defer
+            ? null
+            : cleanBest(next, depth < maxDepth ? screeningAllowance : Infinity);
           const screeningComplete =
+            !defer &&
             screening.unfinished + screening.budgetStops === beforeIncomplete;
           remember(candidate);
           // The last public draw can release a held T before Reset. Use
@@ -8324,6 +8446,49 @@
             base.metrics.visibleCenterRoute = centerPair;
         }
 
+        // Replace only a non-scoring sibling at the same root, leaving
+        // width and all endpoint, payment and final admission checks intact.
+        if (
+          settledPairs &&
+          noSavedPayment &&
+          !currentLedger.dPending &&
+          !currentLedger.safety.coveredCells.length &&
+          !base.metrics.contourRoutes.selected &&
+          !base.metrics.contourRoutes.incomplete &&
+          complete &&
+          !stopped &&
+          (depth === 2 || depth === 3)
+        ) {
+          const matches = next.filter(
+            (n) =>
+              n.qualified &&
+              n.notchValid &&
+              !n.cycleDebt &&
+              n.path.every(
+                (p, i) =>
+                  JSON.stringify(p.event) ===
+                    JSON.stringify(settledPairs[i].event) &&
+                  JSON.stringify(p.witness) ===
+                    JSON.stringify(settledPairs[i].witness),
+              ),
+          );
+          if (matches.length === 1 && !layer.includes(matches[0])) {
+            const paid = matches[0];
+            const slot = layer.findIndex(
+              (n) =>
+                n.rootIndex === paid.rootIndex &&
+                n.path.slice(0, -1).every((p, i) => p === paid.path[i]) &&
+                n.path.at(-1).event.type === paid.path.at(-1).event.type &&
+                n.path.at(-1).structuralEvidence.allocation === 'left-filler' &&
+                n.path.every((p) => !p.event.lines) &&
+                (depth === 3 || n.resources.pendingCenter.length === 1),
+            );
+            if (slot >= 0) {
+              layer[slot] = paid;
+              (base.metrics.testedCenterProof ||= []).push(depth);
+            }
+          }
+        }
         if (complete && supportS && !base.metrics.leftSupportS) {
           const kept = retainSupportS(supportS, frontier, next, layer);
           if (kept) base.metrics.leftSupportS = kept;
@@ -8658,6 +8823,7 @@
         (!best || !coversResourceGoal(best, cleanupCommitment))
       )
         best = cleanupCommitment;
+      const searchedChoice = best;
       let comparisonSaved = commitment;
       const comparisonProofs = new Map(),
         timingDecisions = new Map();
@@ -9651,6 +9817,859 @@
           }
         }
 
+        // A held O on Left can consume the level shelf the checked
+        // continuation needs for L and both Ss. Preserve the original
+        // scoring T, including its exact movement and lock. Only use a
+        // searched Center O for which the visible J actually pays.
+        if (
+          options.allowHold !== false &&
+          !replacement &&
+          !leftIChoice &&
+          !pendingLCompletionPreserved &&
+          !options.disableTimelyScoring &&
+          !options[resetScoringExtension] &&
+          freeToComparePayments &&
+          !currentLedger.dPending &&
+          !currentLedger.safety.coveredCells.length &&
+          !rootResource.pendingCenter.length &&
+          s.active?.type === 'T' &&
+          s.hold === 'O' &&
+          s.canHold &&
+          !leftIJobs(s.board) &&
+          saved === commitment &&
+          saved.path.length === 2 &&
+          fresh?.continuationChecked &&
+          fresh !== saved &&
+          fresh.path.length === 7 &&
+          raw.queue.length === 6 &&
+          paymentRoom()
+        ) {
+          const [o, t] = saved.path,
+            [score, center, pocket, ...tail] = fresh.path;
+          const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          const left = (p) => p.event.cells.every(([x]) => x < 4);
+          const landing = tail[0],
+            last = tail.at(-1);
+          const shelf = landing && [
+            ...new Set(landing.event.cells.map(([x]) => x)),
+          ];
+          const level = (h) => shelf.every((x) => h[x] === h[shelf[0]]);
+          if (
+            o.event.type === 'O' &&
+            left(o) &&
+            o.structuralEvidence.allocation === 'left-filler' &&
+            t.event.type === 'T' &&
+            t.event.lines === 2 &&
+            t.event.spin === 'full' &&
+            score.event.type === 'T' &&
+            score.event.spin === 'full' &&
+            score.event.lines === 2 &&
+            center.event.type === 'O' &&
+            center.structuralEvidence.allocation ===
+              'center-partner-preparation' &&
+            pocket.event.type === 'I' &&
+            pocket.structuralEvidence.allocation === 'quad-preparation' &&
+            tail.length === 4 &&
+            landing.event.type === 'L' &&
+            shelf.length === 3 &&
+            level(readAssessment(pocket.state.board).heights) &&
+            !level(saved.assessment.heights) &&
+            tail.slice(1, -1).every((p) => p.event.type === 'S') &&
+            tail
+              .slice(0, -1)
+              .every(
+                (p) =>
+                  left(p) && p.structuralEvidence.allocation === 'left-filler',
+              ) &&
+            last.event.type === 'J' &&
+            last.structuralEvidence.allocation === 'center-completion' &&
+            cycleResources(saved.path).leftFoundations === 0 &&
+            cycleResources(saved.path).leftRepairs === 0 &&
+            !fresh.resources.pendingCenter.length &&
+            !fresh.resources.hangingS.length &&
+            !fresh.resources.unclassifiedS.length &&
+            !fresh.resources.unclassifiedL.length &&
+            !fresh.resourceRepair?.waitingStage &&
+            !fresh.coveredRepairDebt.length
+          ) {
+            const starts = (completedSLLayers[1] || []).filter(
+              (n) =>
+                clearPayment(n) &&
+                n.qualified &&
+                n.path[0].event.type === 'O' &&
+                n.path[0].structuralEvidence.allocation ===
+                  'center-partner-preparation' &&
+                n.resources.pendingCenter.length === 1 &&
+                same(n.path[1].event, t.event) &&
+                same(n.path[1].witness, t.witness) &&
+                sameObservedResult(n.state, center.state),
+            );
+            if (starts.length === 1 && paymentRoom()) {
+              const line = transferScoringTail(starts[0], fresh.path.slice(2));
+              const draw = line && publicDrawHorizon(raw, line.path, summary);
+              const prior = publicDrawHorizon(raw, saved.path, summary);
+              if (
+                draw &&
+                prior &&
+                same(prior.placed, draw.placed.slice(0, 2)) &&
+                sameObservedResult(line.state, fresh.state) &&
+                cycleResources(line.path).centerCompletions === 1 &&
+                line.path.every(
+                  (p) =>
+                    !p.structuralEvidence.newlyCovered &&
+                    !leftIJobs(p.state.board),
+                ) &&
+                !line.resources.hangingS.length &&
+                !line.resources.hangingL.some((p) => p.id !== null) &&
+                !line.resources.unclassifiedS.length &&
+                !line.resources.unclassifiedL.length &&
+                !line.resources.violations.length &&
+                !line.resources.pendingCenter.length &&
+                coversResourceGoal(line, commitment) &&
+                paymentRoom() &&
+                certifyContinuation(line) &&
+                !line.resourceRepair?.waitingStage &&
+                timelyReplacement(line, commitment) &&
+                paymentRoom()
+              ) {
+                best = fresh = line;
+                replacement = true;
+                base.metrics.retainedCenterO = {
+                  o: draw.placed[0],
+                  j: draw.placed.at(-1),
+                };
+              }
+            }
+          }
+        }
+
+        // Only compare public payments while ordinary plan replacement
+        // owns this decision. Check node identity again after any exchange.
+        const canCompareServices = () =>
+          freeToComparePayments &&
+          !currentLedger.dPending &&
+          !leftIChoice &&
+          !pendingLCompletionPreserved &&
+          s.canHold &&
+          !options.disableTimelyScoring &&
+          !options[resetScoringExtension] &&
+          fresh &&
+          best === fresh;
+        // Both plans pay the same Center pair and hold back the same I.
+        // Prefer a carried J which leaves a level shelf now and two low
+        // outside files on the paid horizon, without delaying the T.
+        let retainedEdges = false;
+        if (
+          canCompareServices() &&
+          replacement &&
+          rankingPreferred &&
+          saved !== commitment &&
+          !rootResource.pendingCenter.length &&
+          s.active?.type === 'J' &&
+          s.hold === 'O' &&
+          !leftIJobs(s.board) &&
+          raw.queue.filter((t) => t === 'I').length === 1 &&
+          fresh?.state.hold === 'I' &&
+          saved.state.hold === 'I' &&
+          fresh.path.length === saved.path.length &&
+          commitment.path.length + 1 === saved.path.length &&
+          paymentRoom()
+        ) {
+          const complete = (n) =>
+            clearPayment(n) &&
+            certifiedCavities(n) &&
+            n.qualified &&
+            n.assessment.right.entry?.status !== 'unresolved-budget' &&
+            n.path[0].event.type === 'J' &&
+            !holdCount(n.path[0]) &&
+            n.path[0].event.cells.every(([x]) => x < 4) &&
+            !n.path[0].structuralEvidence.newlyCovered &&
+            !n.resourceRepair?.waitingStage &&
+            [
+              'hangingS',
+              'hangingL',
+              'unclassifiedS',
+              'unclassifiedL',
+              'pendingCenter',
+            ].every((k) => !n.resources[k].length);
+          const plan = (n) => {
+            if (!complete(n)) return null;
+            const b = publicDrawHorizon(raw, n.path, summary);
+            if (!b || b.hold?.type !== 'I' || b.active || b.queue.length)
+              return null;
+            const paid = [],
+              score = [],
+              ids = [];
+            for (const [k, p] of n.path.entries()) {
+              const kind = p.structuralEvidence.allocation;
+              if (
+                (kind === 'center-partner-preparation' &&
+                  p.event.type === 'S') ||
+                (kind === 'center-completion' && p.event.type === 'L')
+              ) {
+                if (p.event.lines) return null;
+                paid.push([
+                  b.placed[k],
+                  p.event,
+                  p.event.type === 'S'
+                    ? p.witness.filter((x) => x !== 'HOLD')
+                    : [k, p.witness],
+                ]);
+              } else if (
+                p.event.spin === 'full' &&
+                p.event.lines === 2 &&
+                p.event.type === 'T'
+              ) {
+                score.push([k, b.placed[k], p.event, p.witness]);
+              } else if (p.event.lines || !p.event.cells.every(([x]) => x < 4))
+                return null;
+              ids.push(b.placed[k]);
+            }
+            return paid.length === 2 &&
+              paid[0][1].type === 'S' &&
+              paid[1][1].type === 'L' &&
+              score.length === 1
+              ? JSON.stringify([
+                  b.hold.id,
+                  ids.sort((a, b) => a - b),
+                  score,
+                  paid,
+                ])
+              : null;
+          };
+          const early = (n) =>
+            assess(n.path[0].state.board).heights.slice(0, 4);
+          const tight = (h) => Math.max(...h) - Math.min(...h);
+          const a = plan(saved),
+            b = plan(fresh),
+            u = saved.assessment.heights.slice(0, 4),
+            v = fresh.assessment.heights.slice(0, 4),
+            low = Math.min(...u);
+          if (
+            a &&
+            a === b &&
+            saved.assessment.maxHeight <= fresh.assessment.maxHeight &&
+            tight(early(saved)) <= 1 &&
+            tight(early(fresh)) > 1 &&
+            tight(u) === 1 &&
+            tight(v) === 1 &&
+            u[0] === low &&
+            u[3] === low &&
+            Math.min(...v) === low &&
+            (v[0] > low || v[3] > low) &&
+            paymentRoom() &&
+            certifyContinuation(cloneNode(saved)) &&
+            paymentRoom()
+          ) {
+            replacement = false;
+            retainedEdges = true;
+          }
+        }
+        // A new I-only Left well after using the sole shown I is a
+        // concrete liability. Check one already searched alternative
+        // with the carried O and S and an outside I, then charge and
+        // replay the exact double, cap, payment and second double.
+        if (
+          canCompareServices() &&
+          replacement &&
+          s.active?.type === 'O' &&
+          s.hold &&
+          s.hold !== 'I' &&
+          !rootResource.pendingCenter.length &&
+          !leftIJobs(s.board) &&
+          raw.queue.filter((x) => x === 'I').length === 1 &&
+          commitment.path.length >= 2 &&
+          fresh?.path.length === 7 &&
+          saved.path.length === fresh.path.length &&
+          paymentRoom()
+        ) {
+          const match = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          const [o, pair, stick, t, cap, partner, nextT] = fresh.path;
+          const double = (p) =>
+            p.event.type === 'T' &&
+            p.event.spin === 'full' &&
+            p.event.lines === 2;
+          const fill = (p) =>
+            !p.event.lines && p.event.cells.every(([x]) => x < 4);
+          const goal = publicDrawHorizon(raw, fresh.path, summary);
+          if (
+            goal &&
+            goal.hold?.type !== 'I' &&
+            o.event.type === 'O' &&
+            fill(o) &&
+            pair.event.type === 'S' &&
+            pair.structuralEvidence.allocation ===
+              'center-partner-preparation' &&
+            stick.event.type === 'I' &&
+            fill(stick) &&
+            leftIJobs(stick.state.board) &&
+            leftIJobs(fresh.state.board) &&
+            double(t) &&
+            double(nextT) &&
+            cap.structuralEvidence.allocation === 'right-cap-preparation' &&
+            partner.event.type === 'L' &&
+            partner.structuralEvidence.allocation === 'center-completion' &&
+            !fresh.resources.pendingCenter.length &&
+            !fresh.resourceRepair?.waitingStage
+          ) {
+            const roots = (completedSLLayers[2] || []).filter(
+              (n) =>
+                n.qualified &&
+                clearPayment(n) &&
+                certifiedCavities(n) &&
+                n.path
+                  .slice(0, 2)
+                  .every(
+                    (p, i) =>
+                      match(p.event, commitment.path[i].event) &&
+                      match(p.witness, commitment.path[i].witness),
+                  ) &&
+                n.path[0].event.type === 'O' &&
+                fill(n.path[0]) &&
+                !match(n.path[0].event, o.event) &&
+                match(n.path[1].event, pair.event) &&
+                n.path[2].event.type === 'I' &&
+                fill(n.path[2]) &&
+                [0, 3].some((c) =>
+                  n.path[2].event.cells.every(([x]) => x === c),
+                ) &&
+                n.path.every(
+                  (p) =>
+                    !p.structuralEvidence.newlyCovered &&
+                    !leftIJobs(p.state.board),
+                ),
+            );
+            if (roots.length === 1 && paymentRoom()) {
+              const line = transferScoringTail(roots[0], fresh.path.slice(3));
+              const view = line && publicDrawHorizon(raw, line.path, summary);
+              if (
+                view &&
+                match(view, goal) &&
+                cycleResources(line.path).centerCompletions === 1 &&
+                !line.resources.hangingS.length &&
+                !line.resources.hangingL.length &&
+                !line.resources.unclassifiedS.length &&
+                !line.resources.unclassifiedL.length &&
+                line.path.every(
+                  (p) =>
+                    !p.structuralEvidence.newlyCovered &&
+                    !leftIJobs(p.state.board),
+                ) &&
+                coversResourceGoal(line, commitment) &&
+                paymentRoom() &&
+                certifyContinuation(line) &&
+                !line.resourceRepair?.waitingStage &&
+                timelyReplacement(line, commitment) &&
+                paymentRoom()
+              ) {
+                best = fresh = line;
+                base.metrics.paidOutsideI = {
+                  o: view.placed[0],
+                  i: view.placed[2],
+                };
+              }
+            }
+          }
+        }
+
+        // A replacement can spend a filler before repairing the open J.
+        // Keep the checked immediate payment when it reaches the same double
+        // and contour with the S still usable, instead of spending both squares
+        // on Left. Do not adopt a speculative extension of the saved plan.
+        let keptCenterRepair = false;
+        if (
+          replacement &&
+          rankingPreferred &&
+          fresh === best &&
+          saved !== commitment &&
+          admittedNode === commitment &&
+          !leftIChoice &&
+          !pendingLCompletionPreserved &&
+          !options.disableTimelyScoring &&
+          !options[resetScoringExtension] &&
+          options.openingPhase === false &&
+          summary.reset?.status === 'inactive' &&
+          !options.previous &&
+          !options.constructionPrevious &&
+          !cleanupCommitment &&
+          !preparation &&
+          !preparationUnresolved &&
+          !currentLedger?.dPending &&
+          currentLedger?.account?.allocationVerified &&
+          !currentLedger.leftGoals.length &&
+          !currentLedger.center.debt.length &&
+          rootResource.pendingCenter.length === 1 &&
+          rootResource.pendingCenter[0].family === 'ZJ' &&
+          s.active?.type === 'L' &&
+          s.hold === 'Z' &&
+          s.canHold &&
+          !leftIJobs(s.board) &&
+          clearPayment(commitment) &&
+          clearPayment(fresh) &&
+          certifiedCavities(commitment) &&
+          commitment.qualified &&
+          commitment.state.hold === 'S' &&
+          paymentRoom()
+        ) {
+          const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          const carried = commitment.path,
+            next = fresh.path,
+            score = carried.at(-1);
+          const k = carried.length - 1,
+            old = publicDrawHorizon(raw, carried, summary),
+            alt = publicDrawHorizon(raw, next, summary);
+          if (
+            old &&
+            alt &&
+            next.length > k &&
+            old.hold?.type === 'S' &&
+            carried[0].structuralEvidence.allocation === 'center-completion' &&
+            next[0].structuralEvidence.allocation === 'left-filler' &&
+            old.placed[0] === alt.placed[1] &&
+            equal(carried[0].event, next[1].event) &&
+            equal(carried[0].witness, next[1].witness) &&
+            score.event.spin === 'full' &&
+            score.event.type === 'T' &&
+            score.event.lines === 2 &&
+            old.placed[k] === alt.placed[k] &&
+            equal(score.event, next[k].event) &&
+            equal(score.witness, next[k].witness) &&
+            !next.slice(k + 1).some((p) => p.event.lines) &&
+            equal(
+              assess(score.state.board).heights,
+              assess(next[k].state.board).heights,
+            ) &&
+            next
+              .slice(k + 1)
+              .filter(
+                (p) =>
+                  p.event.type === 'O' &&
+                  p.structuralEvidence.allocation === 'left-filler',
+              ).length >= 2 &&
+            carried.every(
+              (p) =>
+                !p.structuralEvidence.newlyCovered && !leftIJobs(p.state.board),
+            ) &&
+            !commitment.resources.pendingCenter.length
+          ) {
+            const keep = cloneNode(commitment);
+            if (
+              certifyContinuation(keep) &&
+              paymentRoom() &&
+              keep.resourceRepair?.status === 'visible-left-S-repair' &&
+              keep.resourceRepair.path?.[0]?.event.type === 'S' &&
+              keep.resourceRepair.path[0].event.cells.every(([x]) => x < 4)
+            ) {
+              replacement = false;
+              keptCenterRepair = true;
+            }
+          }
+        }
+        // When an S filler would create a new I-only floor, use the first J
+        // on Left only if the other visible J pays the very same Center O.
+        // Match the scored T, the cap, and the translated payment after clears.
+        if (
+          canCompareServices() &&
+          !replacement &&
+          !keptCenterRepair &&
+          paymentRoom() &&
+          admittedNode === commitment &&
+          saved === commitment &&
+          rootResource.pendingCenter.length === 1 &&
+          rootResource.pendingCenter[0].family === 'OJ' &&
+          !leftIJobs(s.board) &&
+          leftIJobs(saved.state.board) &&
+          s.active?.type === 'Z' &&
+          s.hold === 'T' &&
+          fresh?.continuationChecked &&
+          fresh.qualified &&
+          clearPayment(fresh) &&
+          certifiedCavities(fresh) &&
+          coversResourceGoal(fresh, commitment) &&
+          saved.path.every(
+            (p, i) =>
+              fresh.path[i] &&
+              assess(fresh.path[i].state.board).maxHeight <=
+                assess(p.state.board).maxHeight,
+          ) &&
+          Math.max(...fresh.path.map((p) => assess(p.state.board).maxHeight)) <=
+            Math.max(
+              ...saved.path.map((p) => assess(p.state.board).maxHeight),
+            ) &&
+          !fresh.resourceRepair?.waitingStage &&
+          !fresh.path.some(
+            (p) =>
+              p.structuralEvidence.newlyCovered || leftIJobs(p.state.board),
+          ) &&
+          [
+            'pendingCenter',
+            'hangingL',
+            'hangingS',
+            'unclassifiedL',
+            'unclassifiedS',
+          ].every((k) => !fresh.resources[k].length)
+        ) {
+          const old = publicDrawHorizon(raw, saved.path, summary),
+            next = publicDrawHorizon(raw, fresh.path, summary);
+          const same = (p, q) =>
+            JSON.stringify([p.event, p.witness]) ===
+            JSON.stringify([q.event, q.witness]);
+          const payment = (p) =>
+            p.event.type === 'J' &&
+            p.structuralEvidence.allocation === 'center-completion';
+          const filler = (p) =>
+            p.structuralEvidence.allocation === 'left-filler' && !p.event.lines;
+          const [cap, slab, due, score] = saved.path,
+            paid = fresh.path.findIndex(payment),
+            shift = fresh.path[1]?.event.clearedRows;
+          if (
+            old &&
+            next &&
+            saved.path.length === 4 &&
+            paid > 2 &&
+            shift?.length === 2 &&
+            cap.structuralEvidence.allocation === 'right-cap-preparation' &&
+            same(cap, fresh.path[0]) &&
+            same(score, fresh.path[1]) &&
+            old.placed[3] === next.placed[1] &&
+            score.event.type === 'T' &&
+            score.event.spin === 'full' &&
+            slab.event.type === 'S' &&
+            filler(slab) &&
+            leftIJobs(slab.state.board) &&
+            payment(due) &&
+            next.placed[paid] !== old.placed[2] &&
+            fresh.path.some(
+              (p, i) => filler(p) && next.placed[i] === old.placed[2],
+            ) &&
+            fresh.path.some(
+              (p, i) => filler(p) && next.placed[i] === old.placed[1],
+            ) &&
+            fresh.path.some(
+              (p) =>
+                p.event.type === 'I' &&
+                p.structuralEvidence.allocation === 'quad-preparation',
+            ) &&
+            centerCellsKey(
+              due.event.cells.map(([x, y]) => [
+                x,
+                y + shift.filter((row) => row > y).length,
+              ]),
+            ) === centerCellsKey(fresh.path[paid].event.cells) &&
+            timelyReplacement(fresh, commitment) &&
+            paymentRoom()
+          ) {
+            replacement = true;
+            base.metrics.verifiedJExchange = {
+              filler: old.placed[2],
+              payment: next.placed[paid],
+            };
+          }
+        }
+        // When two Js can do the same Center job, keep both edges low
+        // without spending the only visible I on unreserved Left filler.
+        if (
+          canCompareServices() &&
+          !replacement &&
+          saved === commitment &&
+          admittedNode === commitment &&
+          !rootResource.pendingCenter.length &&
+          s.active?.type === 'J' &&
+          s.hold === 'O' &&
+          !leftIJobs(s.board) &&
+          raw.queue.filter((t) => t === 'I').length === 1 &&
+          saved.path.length === 5 &&
+          fresh?.path.length === 4 &&
+          fresh.continuationChecked &&
+          fresh.qualified &&
+          !fresh.resourceRepair?.waitingStage &&
+          !fresh.resources.pendingCenter.length &&
+          clearPayment(fresh) &&
+          clearPayment(saved) &&
+          certifiedCavities(fresh) &&
+          certifiedCavities(saved) &&
+          coversResourceGoal(fresh, commitment) &&
+          paymentRoom()
+        ) {
+          const x = saved.path,
+            y = fresh.path,
+            old = publicDrawHorizon(raw, x, summary),
+            next = publicDrawHorizon(raw, y, summary);
+          const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          const fill = (p) => p.structuralEvidence.allocation === 'left-filler';
+          const shelf = (p) => assess(p.state.board).heights.slice(0, 4);
+          const gap = (h) => Math.max(...h) - Math.min(...h);
+          const last = shelf(y[3]);
+          if (
+            old &&
+            next &&
+            eq(
+              [old.placed[1], old.placed[2], old.placed[0], old.placed[3]],
+              next.placed,
+            ) &&
+            next.active?.id === old.placed[4] &&
+            old.hold?.id === next.hold?.id &&
+            x[4].event.type === 'I' &&
+            [x[0], x[3], x[4], y[1], y[3]].every(fill) &&
+            y[3].event.type === 'O' &&
+            y[0].structuralEvidence.allocation ===
+              'center-partner-preparation' &&
+            y[2].structuralEvidence.allocation === 'center-completion' &&
+            eq(y[0].event, x[1].event) &&
+            eq(y[2].event, x[2].event) &&
+            y.every(
+              (p) =>
+                !p.event.lines &&
+                !p.structuralEvidence.newlyCovered &&
+                !leftIJobs(p.state.board),
+            ) &&
+            !x.some((p) => p.event.lines) &&
+            gap(last) <= 1 &&
+            last[0] === Math.min(...last) &&
+            last[3] === last[0] &&
+            gap(shelf(y[1])) < gap(shelf(x[1])) &&
+            gap(last) < gap(shelf(x[4])) &&
+            assess(fresh.state.board).maxHeight <
+              assess(saved.state.board).maxHeight &&
+            timelyReplacement(fresh, commitment) &&
+            paymentRoom()
+          ) {
+            // Use the active J on Left *before* starting the O. Otherwise
+            // the filler diverts a Center partner. Reuse the searched prefix
+            // and require the original identities through the payment.
+            const roots = (completedSLLayers[1] || []).filter(
+              (n) =>
+                eq(n.path[0].event, y[1].event) &&
+                eq(n.path[1].event, x[1].event) &&
+                eq(n.path[1].witness, x[1].witness) &&
+                !holdCount(n.path[0]),
+            );
+            if (roots.length === 1 && paymentRoom()) {
+              const line = transferScoringTail(roots[0], y.slice(2));
+              const actual = line && publicDrawHorizon(raw, line.path, summary);
+              if (
+                actual &&
+                eq(actual.placed, old.placed.slice(0, -1)) &&
+                eq(actual.hold, next.hold) &&
+                eq(actual.active, next.active) &&
+                eq(actual.queue, next.queue) &&
+                eq(line.state.board, fresh.state.board) &&
+                line.path[2].structuralEvidence.allocation ===
+                  'center-completion' &&
+                line.path.every(
+                  (p) =>
+                    !p.structuralEvidence.newlyCovered &&
+                    !leftIJobs(p.state.board),
+                ) &&
+                clearPayment(line) &&
+                !line.resources.hangingS.length &&
+                !line.resources.hangingL.length &&
+                coversResourceGoal(line, commitment) &&
+                paymentRoom() &&
+                certifyContinuation(line) &&
+                !line.resourceRepair?.waitingStage &&
+                timelyReplacement(line, commitment) &&
+                paymentRoom()
+              ) {
+                best = fresh = line;
+                replacement = true;
+                base.metrics.preservedOutside = {
+                  stick: actual.active.id,
+                  pair: [actual.placed[1], actual.placed[2]],
+                };
+              }
+            }
+          }
+        }
+        // An O assigned to Left may already be the partner of the live L.
+        // If a separately checked scoring line can serve Left with the second
+        // O, exchange the landings without changing the draws or the T.
+        if (
+          canCompareServices() &&
+          !replacement &&
+          !keptCenterRepair &&
+          saved === commitment &&
+          admittedNode === commitment &&
+          s.hold === 'O' &&
+          s.active?.type !== 'O' &&
+          raw.queue.filter((t) => t === 'O').length === 1 &&
+          rootResource.pendingCenter.length === 1 &&
+          rootResource.pendingCenter[0].family === 'LO' &&
+          fresh?.qualified &&
+          fresh.continuationChecked &&
+          !fresh.resourceRepair?.waitingStage &&
+          !fresh.resources.pendingCenter.length &&
+          !leftIJobs(s.board) &&
+          clearPayment(fresh) &&
+          certifiedCavities(fresh) &&
+          paymentRoom()
+        ) {
+          const left = (p) =>
+            p.event.type === 'O' &&
+            p.structuralEvidence.allocation === 'left-filler';
+          const pays = (p) =>
+            p.event.type === 'O' &&
+            p.structuralEvidence.allocation === 'center-completion';
+          const path = fresh.path,
+            first = path.findIndex(left),
+            last = path.findIndex(pays);
+          if (
+            first > 0 &&
+            first < last &&
+            saved.path.findIndex(left) >= 0 &&
+            saved.path.findIndex(left) < saved.path.findIndex(pays) &&
+            path
+              .slice(last + 1)
+              .some(
+                (p) =>
+                  p.event.type === 'T' &&
+                  p.event.lines === 2 &&
+                  p.event.spin === 'full',
+              ) &&
+            !path.slice(first, last + 1).some((p) => p.event.lines)
+          ) {
+            const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+            const roots = (completedSLLayers[first - 1] || []).filter((n) =>
+              n.path.every(
+                (p, i) =>
+                  same(p.event, path[i].event) &&
+                  same(p.witness, path[i].witness),
+              ),
+            );
+            const view = publicDrawHorizon(raw, path, summary);
+            if (
+              roots.length === 1 &&
+              view &&
+              view.placed[first] === summary.instances.hold.id &&
+              view.placed[last] !== view.placed[first] &&
+              paymentRoom()
+            ) {
+              const tail = path.map((p, i) => {
+                if (i !== first && i !== last) return p;
+                const alt = path[i === first ? last : first];
+                return {
+                  event: alt.event,
+                  witness: [
+                    ...p.witness.filter((t) => t === 'HOLD'),
+                    ...alt.witness.filter((t) => t !== 'HOLD'),
+                  ],
+                };
+              });
+              const alt = transferScoringTail(roots[0], tail.slice(first));
+              if (
+                alt &&
+                same(publicDrawHorizon(raw, alt.path, summary), view) &&
+                same(alt.state.board, fresh.state.board) &&
+                pays(alt.path[first]) &&
+                left(alt.path[last]) &&
+                path
+                  .slice(0, first)
+                  .every(
+                    (p) =>
+                      p.structuralEvidence.allocation &&
+                      !p.structuralEvidence.allocation.startsWith('center-'),
+                  ) &&
+                path
+                  .slice(first + 1, last)
+                  .every(
+                    (p) =>
+                      p.structuralEvidence.allocation &&
+                      !p.structuralEvidence.allocation.startsWith('center-'),
+                  ) &&
+                alt.path.every(
+                  (p) =>
+                    !p.structuralEvidence.newlyCovered &&
+                    !leftIJobs(p.state.board),
+                ) &&
+                clearPayment(alt) &&
+                !alt.resources.hangingS.length &&
+                !alt.resources.hangingL.length &&
+                coversResourceGoal(alt, commitment) &&
+                paymentRoom() &&
+                certifyContinuation(alt) &&
+                !alt.resourceRepair?.waitingStage &&
+                timelyReplacement(alt, commitment) &&
+                paymentRoom()
+              ) {
+                best = fresh = alt;
+                replacement = true;
+                base.metrics.paidFirstO = {
+                  paid: view.placed[first],
+                  left: view.placed[last],
+                };
+              }
+            }
+          }
+        }
+        // A new wait for L is not a resolved improvement on two already
+        // allocated O placements. Check the actual shorter commitment alone.
+        if (
+          canCompareServices() &&
+          replacement &&
+          rankingPreferred &&
+          saved !== commitment &&
+          !rootResource.pendingCenter.length &&
+          admittedNode === commitment &&
+          s.hold === 'O' &&
+          raw.queue.filter((t) => t === 'O').length === 1 &&
+          fresh.resourceRepair?.waitingStage &&
+          fresh.resourceRepair.publicDrawsExhausted &&
+          !leftIJobs(s.board) &&
+          clearPayment(commitment) &&
+          !commitment.resources.pendingCenter.length &&
+          certifiedCavities(commitment) &&
+          paymentRoom()
+        ) {
+          const p = commitment.path,
+            q = fresh.path;
+          const old = publicDrawHorizon(raw, p, summary),
+            next = publicDrawHorizon(raw, q, summary);
+          const k = q.findIndex(
+            (t) =>
+              t.event.type === 'O' &&
+              t.structuralEvidence.allocation === 'center-partner-preparation',
+          );
+          const match = (x, y) =>
+            JSON.stringify(x.event) === JSON.stringify(y.event);
+          if (
+            old &&
+            next &&
+            p.length === 3 &&
+            k > 0 &&
+            k + 1 < q.length &&
+            old.placed[0] === summary.instances.hold.id &&
+            next.placed[0] === old.placed[0] &&
+            next.placed[k] === old.placed[2] &&
+            next.placed[k + 1] === old.placed[1] &&
+            p[1].structuralEvidence.allocation === 'center-completion' &&
+            p[2].structuralEvidence.allocation === 'left-filler' &&
+            match(p[2], q[0]) &&
+            match(p[0], q[k]) &&
+            match(p[1], q[k + 1]) &&
+            p.every(
+              (t) =>
+                !t.event.lines &&
+                !t.structuralEvidence.newlyCovered &&
+                !leftIJobs(t.state.board),
+            ) &&
+            !q.slice(0, k + 2).some((t) => t.event.lines)
+          ) {
+            const keep = cloneNode(commitment);
+            qualify([keep]);
+            if (
+              keep.qualified &&
+              keep.assessment.right.entry?.status !== 'unresolved-budget' &&
+              paymentRoom() &&
+              certifyContinuation(keep) &&
+              !keep.resourceRepair?.waitingStage &&
+              paymentRoom()
+            ) {
+              replacement = false;
+              keptCenterRepair = true;
+              base.metrics.retainedPaymentPair = old.placed;
+            }
+          }
+        }
         comparisonSaved = saved;
         base.metrics.commitmentComparison = {
           slAllocation: {
@@ -9680,8 +10699,12 @@
           pendingLCompletionPreserved,
           resetExactPrefixExtension,
           ...(leftIChoice ? { leftIChoice } : {}),
+          ...(retainedEdges ? { retainedEdges } : {}),
+          ...(keptCenterRepair ? { keptCenterRepair } : {}),
           delayPrevented: Boolean(
             !leftIChoice &&
+            !retainedEdges &&
+            !keptCenterRepair &&
             !options.disableTimelyScoring &&
             rankingPreferred &&
             !replacement &&
@@ -10100,6 +11123,137 @@
         best = earlyCapFallback;
         fallbackMetrics.selected = true;
         base.metrics.depth = Math.max(base.metrics.depth, 1);
+      }
+      // The saved plan spends the held L on Left and leaves a Center S
+      // waiting for another L. The already checked alternative can instead
+      // settle that L with the saved O and put the same S on Left.
+      if (
+        best?.resourceRepair?.waitingStage &&
+        best === commitment &&
+        comparisonSaved === commitment &&
+        searchedChoice?.continuationChecked &&
+        searchedChoice !== best &&
+        s.hold === 'L' &&
+        s.canHold &&
+        options.allowHold !== false &&
+        options.openingPhase === false &&
+        summary.reset?.status === 'inactive' &&
+        !options.previous &&
+        !options.constructionPrevious &&
+        !options.disableTimelyScoring &&
+        !options[resetScoringExtension] &&
+        !cleanupCommitment &&
+        !preparation &&
+        !preparationUnresolved &&
+        !stopped &&
+        base.metrics.nodes < limit
+      ) {
+        const old = best.path,
+          n = searchedChoice,
+          next = n.path,
+          account = options.obligationContext?.state,
+          pending = best.resources.pendingCenter,
+          end = old.length - 1,
+          paid = n.resources,
+          eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const cycle = cycleResources(old);
+        // Supersede only a carried, checked wait for this exact S. A
+        // reconstructed goal or a generic pending hint alone is insufficient.
+        // The actual allowance and validity come from the current replay.
+        const carried = options.commitment?.advice?.evidence?.pendingLStage;
+        const replayed = pendingLProof(best.resourceRepair);
+        if (
+          carried?.status === 'visible-pending-L-wait' &&
+          carried.rootId === replayed.rootId &&
+          carried.publicDrawsExhausted &&
+          replayed.publicDrawsExhausted &&
+          carried.arrival === 'not-established' &&
+          eq(carried.origin, replayed.origin) &&
+          eq(carried.target, replayed.target) &&
+          eq(carried.endpointTarget, replayed.endpointTarget) &&
+          eq(carried.waiting, replayed.waiting) &&
+          carried.parkedHold === replayed.parkedHold &&
+          account?.account?.allocationVerified &&
+          !account.center.pending.length &&
+          !account.center.debt.length &&
+          !account.leftGoals.length &&
+          !account.safety.coveredCells.length &&
+          !leftIJobs(s.board) &&
+          cycle.quads &&
+          cycle.tsds &&
+          !cycle.leftRepairs &&
+          !cycle.leftFoundations &&
+          !cycle.centerCompletions &&
+          old[0].event.type === 'L' &&
+          old[0].structuralEvidence.allocation === 'left-filler' &&
+          old[end].event.type === 'S' &&
+          pending.length === 1 &&
+          pending[0].family === 'SL' &&
+          next.length > old.length &&
+          next[0].event.type === 'L' &&
+          next[0].structuralEvidence.allocation ===
+            'center-partner-preparation' &&
+          old
+            .slice(1, end)
+            .every(
+              (p, i) =>
+                (p.event.lines || p.event.type === 'Z') &&
+                eq(p.event, next[i + 1].event) &&
+                eq(p.witness, next[i + 1].witness),
+            ) &&
+          next[end].event.type === 'O' &&
+          next[end].structuralEvidence.allocation === 'center-completion' &&
+          next[end + 1].event.type === 'S' &&
+          next[end + 1].structuralEvidence.allocation === 'left-filler' &&
+          next
+            .slice(end + 2)
+            .every(
+              (p) =>
+                p.structuralEvidence.allocation === 'right-cap-preparation',
+            ) &&
+          next.every(
+            (p) =>
+              !p.structuralEvidence.newlyCovered && !leftIJobs(p.state.board),
+          ) &&
+          n.qualified &&
+          n.notchValid &&
+          !n.cycleDebt &&
+          certifiedCavities(n) &&
+          n.assessment.right.entry?.status !== 'unresolved-budget' &&
+          n.assessment.regionalSupport &&
+          n.assessment.maxHeight < 20 &&
+          !n.coveredRepairDebt.length &&
+          !paid.violations.length &&
+          !paid.pendingCenter.length &&
+          !paid.hangingL.length &&
+          !paid.hangingS.length &&
+          !paid.unclassifiedL.length &&
+          !paid.unclassifiedS.length &&
+          !n.resourceRepair?.waitingStage &&
+          coversResourceGoal(n, commitment)
+        ) {
+          const a = publicDrawHorizon(raw, old, summary),
+            b = publicDrawHorizon(raw, next, summary);
+          if (
+            a &&
+            b &&
+            a.hold?.type === 'O' &&
+            eq(a.placed.slice(0, end), b.placed.slice(0, end)) &&
+            a.placed[end] === pending[0].rootId &&
+            b.placed[end] === a.hold.id &&
+            b.placed[end + 1] === a.placed[end] &&
+            timelyReplacement(n, commitment) &&
+            now() < deadline
+          ) {
+            base.metrics.commitmentComparison.paidCenterL = {
+              l: b.placed[0],
+              o: b.placed[end],
+              s: b.placed[end + 1],
+            };
+            base.metrics.commitmentComparison.replacement = true;
+            best = n;
+          }
+        }
       }
       if (best?.resourceRepair?.waitingStage && !best.pendingLSelection) {
         const horizon = best.path.length;
