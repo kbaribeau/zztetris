@@ -5818,7 +5818,66 @@
         initial,
         readAssessment,
       );
-      const routed = tryContourRoutes();
+      // A clean Left O can still leave a vertical-I-only floor. If no I is
+      // shown and a Center L can start the held pair, leave the public beam
+      // enough room to compare the cap, T and any pending partner first.
+      const savePairBeam = () => {
+        if (
+          s.active?.type !== 'L' ||
+          s.hold !== 'O' ||
+          !s.canHold ||
+          !root.complete ||
+          !initial.leftRoutes?.routes.length ||
+          !options[contourRouteAdmission] ||
+          options.allowHold === false ||
+          options.openingPhase !== false ||
+          commitment ||
+          options.commitment ||
+          options.previous ||
+          options.constructionPrevious ||
+          summary.reset?.status !== 'inactive' ||
+          !options.obligationContext?.state?.account?.allocationVerified ||
+          options.obligationContext.state.dPending ||
+          options.obligationContext.state.leftGoals.length ||
+          options.obligationContext.state.center.debt.length ||
+          rootResource.pendingCenter.length ||
+          initial.coveredRepair?.cells?.length ||
+          leftIJobs(s.board) ||
+          options.disableTimelyScoring ||
+          options[resetScoringExtension]
+        )
+          return false;
+        const shown = observe(raw).queue;
+        if (
+          shown.includes('I') ||
+          !shown.includes('T') ||
+          !shown.includes('Z') ||
+          !S.geometry(s.board).right.completions.length
+        )
+          return false;
+        const left = root.placements.filter(
+          (p) =>
+            p.event.type === 'O' &&
+            !p.event.lines &&
+            p.event.cells.every(([x]) => x < 4) &&
+            !A.covered(p.state.board).some(([x]) => x < 4),
+        );
+        return (
+          left.length > 0 &&
+          left.every((p) => leftIJobs(p.state.board) > 0) &&
+          root.placements.some(
+            (p) =>
+              p.event.type === 'L' &&
+              !p.event.lines &&
+              p.event.cells.every(([x]) => x >= 4 && x < 7) &&
+              S.transition(s, p).allocation === 'center-partner-preparation',
+          )
+        );
+      };
+      const pairBeam = savePairBeam();
+      if (pairBeam) base.metrics.leftOPairBeam = true;
+      const routed = pairBeam ? null : tryContourRoutes();
+
       if (routed)
         return s.hold === 'S'
           ? serviceImmediately(routed)
@@ -7409,6 +7468,93 @@
             completed: 0,
             admissionAttempts: 0,
           });
+          // Once a Left contour is complete, a Right cap can leave a spare I
+          // ahead of a public S/L. Keep one route to a closed Center pair.
+          const sparePair = (() => {
+            const state = options.obligationContext?.state;
+            if (
+              maxDepth < 5 ||
+              s.hold !== 'Z' ||
+              !s.canHold ||
+              options.allowHold === false ||
+              options.openingPhase !== false ||
+              options.previous ||
+              options.commitment ||
+              options.constructionPrevious ||
+              options.disableTimelyScoring ||
+              preparation ||
+              preparationUnresolved ||
+              cleanupCommitment ||
+              !state?.account?.allocationVerified ||
+              state.dPending ||
+              state.leftGoals.length ||
+              state.center.debt.length ||
+              initial.coveredRepair?.cells?.length ||
+              rootResource.pendingCenter.length ||
+              summary.reset?.status !== 'inactive' ||
+              leftIJobs(s.board)
+            )
+              return false;
+            const shown = raw.queue;
+            if (
+              shown.includes('T') ||
+              shown.filter((t) => t === 'I').length < 2 ||
+              !shown.includes('L') ||
+              !shown.includes('S')
+            )
+              return false;
+            const h = initial.heights;
+            return (
+              h[4] === h[5] &&
+              h[5] === h[6] &&
+              Math.min(...h.slice(0, 4)) > h[4]
+            );
+          })();
+          let offered;
+          function pairedStep(n) {
+            const p = n.path.at(-1),
+              ev = p.event;
+            if (
+              ev.lines ||
+              n.coveredRepairDebt.length ||
+              n.cycleDebt ||
+              !n.notchValid ||
+              n.resources.violations.length ||
+              !n.leftRoutes.some((r) => r.complete)
+            )
+              return false;
+            if (n.path.length === 3) {
+              const [first, cap] = n.path;
+              return (
+                ev.type === 'I' &&
+                ev.cells.every(([x]) => x === ev.cells[0][0] && x < 4) &&
+                !n.resources.pendingCenter.length &&
+                n.state.active?.type === 'S' &&
+                n.state.hold === 'L' &&
+                !leftIJobs(n.state.board) &&
+                first.event.cells.every(([x]) => x < 4) &&
+                first.structuralEvidence?.allocation === 'left-filler' &&
+                cap.structuralEvidence?.allocation ===
+                  'right-cap-preparation' &&
+                !cap.event.lines &&
+                !first.event.lines &&
+                !S.geometry(cap.state.board).right.cycle.cleanupColumns.length
+              );
+            }
+            if (
+              !offered ||
+              n.path.at(-2) !== offered.path.at(-1) ||
+              !ev.cells.every(([x]) => x >= 4 && x < 7)
+            )
+              return false;
+            return n.path.length === 4
+              ? ev.type === 'S' &&
+                  n.resources.pendingCenter.length === 1 &&
+                  n.resources.pendingCenter[0].family === 'SL'
+              : ev.type === 'L' &&
+                  p.structuralEvidence?.allocation === 'center-completion' &&
+                  !n.resources.pendingCenter.length;
+          }
           let lane = root.placements
               .map((p, i) => candidateNode({ ...p }, null, i))
               .filter((n) => n?.leftRoutes.length),
@@ -7424,7 +7570,24 @@
               base.metrics.nodes < searchLimit;
               depth++
             ) {
+              const pair =
+                sparePair && depth >= 3 && depth <= 5
+                  ? lane.filter(pairedStep).sort(compareConstruction)[0]
+                  : null;
               lane = qualify(lane);
+              // The beam cut may have excluded the I before checking T entry.
+              // Charge the same qualification here before it can take a slot.
+              if (pair && !stopped && !lane.includes(pair)) {
+                qualify([pair]);
+                if (pair.qualified) lane.push(pair);
+              }
+              offered =
+                pair &&
+                lane.includes(pair) &&
+                pair.qualified &&
+                pair.assessment.right.entry?.status !== 'unresolved-budget'
+                  ? pair
+                  : null;
               if (!stopped) routeMetrics.completedDepth = depth;
               const endpoints = lane
                 .filter(
@@ -7442,6 +7605,40 @@
                     (!preparation || coversResourceGoal(n, preparation)),
                 )
                 .sort(compareConstruction);
+              // Compare equal horizons only. Both routes have exactly the same contour
+              // lock and cap. A verified payment may precede a still open L preparation.
+              if (depth === 5 && offered && endpoints.includes(offered)) {
+                const position = endpoints.indexOf(offered);
+                const index = endpoints.findIndex(
+                  (n) =>
+                    n.path[0] === offered.path[0] &&
+                    n.path[1] === offered.path[1] &&
+                    n.path[2].event.type === 'L' &&
+                    n.path[2].structuralEvidence?.allocation ===
+                      'center-partner-preparation' &&
+                    n.path
+                      .slice(3)
+                      .every(
+                        (p) =>
+                          p.structuralEvidence?.allocation === 'left-filler' &&
+                          !p.event.lines,
+                      ) &&
+                    n.path.slice(3).some((p) => p.event.type === 'S') &&
+                    n.resources.pendingCenter.length === 1 &&
+                    !n.coveredRepairDebt.length,
+                );
+                if (
+                  index >= 0 &&
+                  index < position &&
+                  !endpoints
+                    .slice(index, position)
+                    .some((n) => n.path.some((p) => p.event.lines))
+                ) {
+                  endpoints.splice(position, 1);
+                  endpoints.splice(index, 0, offered);
+                  routeMetrics.levelPairTried = true;
+                }
+              }
               routeMetrics.completed += endpoints.length;
               for (const n of endpoints) {
                 if (
@@ -7498,6 +7695,21 @@
               if (stopped || depth === maxDepth) break;
               const next = new Map();
               const retained = diversify(lane, width, false, true);
+              // Use a duplicate cap slot. Keep all distinct first moves and the width.
+              if (offered && depth < 5 && !retained.includes(offered)) {
+                const slot = retained.findLastIndex(
+                  (n, i) =>
+                    n.path[1] === offered.path[1] &&
+                    retained.some(
+                      (k, j) =>
+                        j < i &&
+                        k.path[0] === n.path[0] &&
+                        k.path[1] === n.path[1],
+                    ) &&
+                    !n.path.some((x) => x.event.lines),
+                );
+                if (slot >= 0) retained[slot] = offered;
+              }
               if (trace) {
                 trace.record('layer', 'contour-route', () => ({
                   depth,
@@ -10172,6 +10384,128 @@
         }
       }
       best = completeLeftPair(best) || best;
+      // A Left L can leave a well for the only visible I even though that
+      // I already scores on Right. Break an exact tie in the completed
+      // layer only when the held O leaves room to pay S with this L.
+      function avoidUnservedWell(saved) {
+        if (
+          s.active?.type !== 'L' ||
+          s.hold !== 'O' ||
+          !saved?.continuationChecked ||
+          !saved.slAllocation?.left.length ||
+          !noSavedPayment ||
+          currentLedger.dPending ||
+          options.disableOrdinarySAllocation ||
+          options.disableTimelyScoring ||
+          options.allowHold === false ||
+          !s.canHold ||
+          currentLedger.safety.coveredCells.length ||
+          options[resetScoringExtension] ||
+          saved.resourceRepair?.waitingStage ||
+          saved.resources.pendingCenter.length ||
+          saved.path[0].event.type !== 'L' ||
+          saved.path[0].structuralEvidence.allocation !== 'left-filler' ||
+          !leftIJobs(saved.path[0].state.board) ||
+          !leftIJobs(saved.state.board) ||
+          leftIJobs(s.board) ||
+          rootResource.hangingS.length ||
+          rootResource.hangingL.length ||
+          stopped
+        )
+          return;
+        const visible = observe(raw);
+        if (
+          visible.queue.filter((t) => t === 'I').length !== 1 ||
+          !saved.path.some(
+            ({ event: e }) =>
+              e.type === 'I' && e.lines === 4 && e.cells.every(([x]) => x >= 7),
+          ) ||
+          !saved.path.some(
+            ({ event: e }) =>
+              e.type === 'T' && e.lines === 2 && e.spin === 'full',
+          )
+        )
+          return;
+        const current = publicDrawHorizon(visible, saved.path, summary);
+        if (!current) return;
+        const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+        // Compare the placed set, but keep exact draw order and the
+        // active, held and remaining public identities. Scoring pieces
+        // and Z must still lock at the very same time and place.
+        const inventory = (d) =>
+          d && { ...d, placed: d.placed.slice().sort((a, b) => a - b) };
+        const tied = (completedSLLayers[saved.path.length - 1] || []).filter(
+          (n) => {
+            if (
+              !n.qualified ||
+              n.cycleDebt ||
+              !n.notchValid ||
+              n.assessment.right.entry?.status === 'unresolved-budget' ||
+              !n.assessment.regionalSupport ||
+              n.path[0].event.type !== 'O' ||
+              n.path[0].structuralEvidence.allocation !== 'left-filler' ||
+              n.assessment.maxHeight >= saved.assessment.maxHeight ||
+              n.assessment.maxHeight >= 20 ||
+              n.assessment.sealed > saved.assessment.sealed ||
+              n.assessment.leftContext?.score !==
+                saved.assessment.leftContext?.score ||
+              n.structuralScore !== saved.structuralScore ||
+              n.centerContinuity !== saved.centerContinuity ||
+              n.dependencyDebt > saved.dependencyDebt ||
+              n.entryDebt > saved.entryDebt ||
+              !same(n.rank, saved.rank) ||
+              !n.slAllocation?.paid.some(
+                (pair) =>
+                  pair.lId === summary.instances.active.id &&
+                  saved.slAllocation.left.some((step) => step.sId === pair.sId),
+              ) ||
+              !same(
+                resourceFacts(n.resources),
+                resourceFacts(saved.resources),
+              ) ||
+              n.resources.violations.length ||
+              n.coveredRepairDebt.length ||
+              !certifiedCavities(n) ||
+              !coversResourceGoal(n, saved)
+            )
+              return false;
+            const draw = publicDrawHorizon(visible, n.path, summary);
+            return (
+              draw &&
+              same(inventory(current), inventory(draw)) &&
+              n.path.every(
+                (p, i) =>
+                  !leftIJobs(p.state.board) &&
+                  !p.structuralEvidence.newlyCovered &&
+                  ((!p.event.lines &&
+                    !saved.path[i].event.lines &&
+                    p.event.type !== 'Z' &&
+                    saved.path[i].event.type !== 'Z') ||
+                    (draw.placed[i] === current.placed[i] &&
+                      same(p.event, saved.path[i].event))),
+              )
+            );
+          },
+        );
+        if (
+          tied.length !== 1 ||
+          now() >= searchDeadline ||
+          base.metrics.nodes >= searchLimit
+        )
+          return;
+        const paid = cleanBest(tied);
+        if (
+          paid &&
+          !paid.resourceRepair?.waitingStage &&
+          !stopped &&
+          now() < searchDeadline &&
+          base.metrics.nodes < searchLimit
+        ) {
+          base.metrics.avoidedLeftWell = true;
+          return paid;
+        }
+      }
+      best = avoidUnservedWell(best) || best;
 
       // A rejected endpoint does not complete other budget-truncated proofs.
       // Classify abstention only; a certified best move below remains unchanged.
