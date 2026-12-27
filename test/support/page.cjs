@@ -50,6 +50,8 @@ const files = [
     'st-lab.js',
     'lab-player.js',
     'infinite-tst-coach.js',
+    'infinite-tst-random.js',
+    'infinite-tst-simulation.js',
     'infinite-tst.js',
     'six-three-coach.js',
     'six-three-simulation.js',

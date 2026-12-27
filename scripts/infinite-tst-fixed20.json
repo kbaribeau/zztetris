@@ -1,0 +1,30 @@
+{
+  "schema": "infinite-tst-fixed20-v1",
+  "sampledAt": "2026-12-27T03:13:04.013008+00:00",
+  "published": "20290ba93163fbc8842f59dcf2dc07438285ea31",
+  "sample": "20 distinct OS random unsigned 32-bit draws without replacement. Excludes the fixed ST and six-three cohorts. No screening or replacement based on play.",
+  "seeds": [
+    2795536139, 1532918509, 278471893, 2323152918, 1558835821, 377135141,
+    3947556197, 2600578253, 3408772057, 2071244867, 1003528351, 1721952023,
+    4247448015, 3419577629, 4034643022, 2726385462, 4242942025, 3189474834,
+    1771815949, 215298302
+  ],
+  "rng": "lcg32-1664525-1013904223-labplayer-fisher-yates-shift-v1",
+  "start": "native st-zero-v2 empty, unlimited Hold, six previews only. No seed, hidden draws, or curriculum in requests.",
+  "goal": 4,
+  "stretch": 8,
+  "maxLocks": 120,
+  "stop": "Abstain, top-out, no legal action, non-full-Triple line clear, 8 full TSTs or 120 locks. First four must have no other clears. Milestone 20/20, record all outcomes.",
+  "bounds": {
+    "maxNativeNodes": 16000,
+    "maxVirtualAttempts": 75000,
+    "maxDepth": 7,
+    "maxBeam": 96,
+    "maxDecisionMs": 5000
+  },
+  "metrics": [
+    "first/fourth/eighth native T-spin Triple locks, all off-style events, stop, earliest stalled phase",
+    "Right c5-10 pre-clear peak and min headroom (20 visible), mean height, holes, cells, T use, settled milestones, comparable tower phase",
+    "Keep negative controls and per-seed losses. Rank using measured play, no T quota. Keep the fixed drill separate."
+  ]
+}

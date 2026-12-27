@@ -14,16 +14,37 @@
     <header>
       <h1>Infinite TST Lab</h1>
       <p>
-        Start with an empty board and build alternating towers for eight T-spin
-        Triples.
+        Alternate T-spin Triple towers in a guided drill or play shuffled
+        seven-bags from empty.
       </p>
     </header>
     <main>
       <section class="lab-toolbar" aria-label="Practice session">
+        <div class="tst-mode">
+          <button id="drill" aria-pressed="true">Teaching drill</button>
+          <form id="bags">
+            <button type="submit" id="random" aria-pressed="false">
+              Random bags
+            </button>
+            <label
+              >Seed
+              <input
+                id="seed"
+                type="text"
+                inputmode="numeric"
+                placeholder="Auto"
+                aria-describedby="seed-note"
+            /></label>
+          </form>
+        </div>
+        <p class="lab-note" id="seed-note">
+          Leave the seed blank to shuffle. Enter a number to repeat a deal.
+        </p>
+        <p id="seed-error" role="alert" hidden></p>
         <button id="new">Restart drill</button>
         <button id="undo">Undo last placement</button>
         <button id="play-advice" disabled>Play suggested move</button>
-        <p class="lab-note">
+        <p class="lab-note" id="session-note">
           The same seven-bag sequence is used each time you restart the drill.
         </p>
       </section>
@@ -42,6 +63,8 @@
           <div class="lab-board">
             <canvas
               id="b"
+              tabindex="0"
+              aria-describedby="controls"
               width="200"
               height="440"
               aria-label="Ten-column board; tower region is highlighted"
@@ -79,10 +102,10 @@
         <p id="status" role="status"></p>
         <p id="milestone" class="lab-note"></p>
         <p class="lab-note">
-          Gold outline: target. Grey outline: hard-drop ghost. The tower is on
-          the left and the right side supplies the rows to clear.
+          Gold marks the target. Grey shows the hard drop. The tower is on the
+          left and the right side supplies the rows to clear.
         </p>
-        <p class="lab-note">
+        <p class="lab-note" id="help">
           Two cycles, eight T-spin Triples. Off-route play is allowed, but the
           draft coach does not try to repair the position. Undo or restart to
           get back to the drill.
@@ -109,6 +132,8 @@
     <script src="st-binding.js"></script>
     <script src="lab-player.js"></script>
     <script src="infinite-tst-coach.js"></script>
+    <script src="infinite-tst-random.js"></script>
+    <script src="infinite-tst-simulation.js"></script>
     <script src="infinite-tst.js"></script>
     <script src="navigation.js"></script>
   </body>

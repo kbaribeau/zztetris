@@ -1,8 +1,10 @@
-/* Separate browser drill; reuse the neutral lab controls and native physics. */
+/* Teaching drill and public-preview practice share the native lab controls. */
 (function (root) {
   'use strict';
   const R = root.STRules,
-    C = root.InfiniteTstCoach;
+    C = root.InfiniteTstCoach,
+    random = root.TstRandom,
+    bags = root.TstSimulation;
   const $ = (id) => document.getElementById(id);
   const ctx = $('b').getContext('2d');
   const { keys, das, arr, sdr } = LabPlayer.settings(localStorage);
@@ -18,9 +20,20 @@
     turnStart,
     advice,
     broken;
-  let coachEnabled = true;
+  const drillHelp = $('help').textContent,
+    drillNote = $('session-note').textContent;
+  let coachEnabled = true,
+    seed = null,
+    supply,
+    route;
+  const fromBags = () => seed !== null;
   function draw() {
-    if (cursor >= future.length) future.push(...LabPlayer.bag());
+    // Keep previously revealed pieces for undo. Never hand the generator,
+    // the seed or the cached tail to a planner.
+    if (cursor >= future.length) {
+      if (fromBags()) future.push(supply());
+      else future.push(...LabPlayer.bag());
+    }
     return future[cursor++];
   }
   function refill() {
@@ -38,9 +51,29 @@
   }
   function reset() {
     stopRepeating();
-    state = C.newDrill();
-    future = [...C.stream];
-    cursor = 7;
+    const practice = fromBags();
+    $('drill').setAttribute('aria-pressed', String(!practice));
+    $('random').setAttribute('aria-pressed', String(practice));
+    $('new').textContent = practice ? 'Restart bags' : 'Restart drill';
+    $('help').textContent = practice
+      ? 'Each suggestion checks one placement using Hold and six previews. The next Triple can depend on pieces you cannot see yet. Undo or restart to return to a checked move.'
+      : drillHelp;
+    $('session-note').textContent = practice
+      ? 'Playing seed ' + seed + '. Restart to repeat these bags from empty.'
+      : drillNote;
+    $('seed-error').hidden = true;
+    $('seed').removeAttribute('aria-invalid');
+    if (practice) {
+      supply = bags.generator(seed);
+      future = [];
+      cursor = 0;
+      state = bags.initial(draw);
+    } else {
+      state = C.newDrill();
+      future = [...C.stream];
+      cursor = 7;
+    }
+    route = null;
     lines = locks = triples = 0;
     broken = false;
     history = [];
@@ -48,8 +81,13 @@
     refresh();
   }
   function refresh() {
-    advice =
-      coachEnabled && !broken && !state.topOut ? C.decide(state, locks) : null;
+    advice = null;
+    if (coachEnabled && !broken && !state.topOut) {
+      if (fromBags()) {
+        route ??= random.decide(state, triples);
+        advice = route;
+      } else advice = C.decide(state, locks);
+    }
     render();
   }
   function compact(actions) {
@@ -111,7 +149,7 @@
     $('undo').disabled = !history.length;
     $('status').textContent = state.topOut
       ? 'Game over. Restart or undo to try again.'
-      : locks >= C.stepCount && !broken
+      : !fromBags() && locks >= C.stepCount && !broken
         ? 'Drill complete: eight T-spin Triples. You can keep playing or restart.'
         : broken
           ? 'Off the checked route. Manual play is still available. Undo or restart for advice.'
@@ -126,6 +164,18 @@
               : advice?.reason || 'No checked advice.';
     $('milestone').textContent =
       `${triples} / ${C.goal} T-spin Triples · ${lines} lines cleared`;
+    if (fromBags()) {
+      const right = bags.right(state.board);
+      $('milestone').textContent =
+        triples +
+        ' full T-spin Triple' +
+        (triples === 1 ? '' : 's') +
+        ' · Right peak ' +
+        right.peak +
+        ' · ' +
+        right.headroom +
+        ' rows of headroom';
+    }
     $('play-advice').disabled = advice?.kind !== 'supported';
     document
       .querySelectorAll('[data-action]')
@@ -160,9 +210,10 @@
       return;
     }
     if (action === 'UNDO') {
-      const saved = history.pop();
+      const saved = (fromBags() && turnStart) || history.pop();
       if (saved) {
         ({ state, cursor, lines, locks, triples, broken } = saved);
+        route = null;
         turnStart = null;
       }
       refresh();
@@ -172,24 +223,73 @@
     const next = R.move(state, action);
     if (next === state) return;
     if (!turnStart) turnStart = save();
+    // Keep the checked destination through manual Hold and movement.
+    // Seeing a fresh preview mid-move must not retarget the landing.
+    if (fromBags() && !broken) {
+      if (route?.kind !== 'supported' || route.actions[0] !== action) {
+        broken = true;
+        route = null;
+      } else if (action === 'HD') route = null;
+      else
+        route = {
+          ...route,
+          actions: route.actions.slice(1),
+          label: route.label.replace(/^Hold first\. /, ''),
+        };
+    }
     state = next;
     if (action === 'HD') {
       history.push(turnStart);
       if (history.length > 100) history.shift();
       turnStart = null;
       const e = state.lastEvent;
-      if (locks < C.stepCount && !C.matchesDrillLock(e, locks, state))
+      if (
+        !fromBags() &&
+        locks < C.stepCount &&
+        !C.matchesDrillLock(e, locks, state)
+      )
         broken = true;
       locks++;
       lines += e.lines;
       if (e.type === 'T' && e.lines === 3 && e.spin === 'full') triples++;
     }
     refill();
+    if (
+      fromBags() &&
+      route?.kind === 'supported' &&
+      !random.validates(state, route)
+    ) {
+      route = null;
+      broken = true;
+    }
     refresh();
   }
   document
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
+  $('drill').addEventListener('click', () => {
+    seed = null;
+    reset();
+    $('b').focus();
+  });
+  $('bags').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = $('seed').value.trim();
+    if (text && (!/^[0-9]{1,10}$/.test(text) || Number(text) > 0xffffffff)) {
+      $('seed-error').textContent =
+        'Enter a whole number between 0 and 4294967295.';
+      $('seed-error').hidden = false;
+      $('seed').setAttribute('aria-invalid', 'true');
+      $('seed').focus();
+      return;
+    }
+    seed = text
+      ? Number(text)
+      : root.crypto.getRandomValues(new Uint32Array(1))[0];
+    $('seed').value = '';
+    reset();
+    $('b').focus();
+  });
   $('new').addEventListener('click', reset);
   $('undo').addEventListener('click', () => input('UNDO'));
   $('coach-toggle').addEventListener('click', () => {
@@ -204,7 +304,9 @@
     if (
       !replay.valid ||
       replay.events.length !== 1 ||
-      !C.matchesDrillLock(replay.events[0], locks, replay.state)
+      !(fromBags()
+        ? random.validates(state, advice)
+        : C.matchesDrillLock(replay.events[0], locks, replay.state))
     )
       return;
     for (const action of actions) input(action);
@@ -255,7 +357,11 @@
   root.ctrlsPopup = () =>
     window.open('controls.html', 'popup', 'width=1200,height=800');
   root.InfiniteTst = Object.freeze({
-    snapshot: () => ({ ...save(), advice }),
+    snapshot: () => ({
+      ...save(),
+      seed,
+      advice: advice && JSON.parse(JSON.stringify(advice)),
+    }),
   });
   reset();
 })(globalThis);

@@ -4,3 +4,113 @@
   inset: 0;
   pointer-events: none;
 }
+
+.tst-mode,
+#bags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.tst-mode button[aria-pressed='true'] {
+  background: #294134;
+  border-color: #b9dda7;
+  box-shadow: inset 0 -3px #b9dda7;
+}
+.tst-mode label {
+  margin-left: 4px;
+}
+#seed {
+  box-sizing: border-box;
+  width: 13ch;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  padding: 8px;
+  border: 1px solid #999;
+  background: #151515;
+}
+#seed::placeholder {
+  color: #bfbfbf;
+}
+#seed:focus-visible {
+  outline: 3px solid #ffc85b;
+  outline-offset: 3px;
+}
+#seed-error {
+  color: #ffbe9f;
+}
+@media (max-width: 371px) {
+  .queue,
+  .queue canvas {
+    width: 46px;
+  }
+  .queue h2 {
+    font-size: 13px;
+  }
+}
+
+/* Keep the landing and the button that plays it together on a laptop. */
+header {
+  padding-bottom: 0;
+}
+header p,
+.lab-toolbar p,
+.lab-advice p {
+  margin: 6px 0;
+}
+#b:focus-visible {
+  outline: 2px solid #ffc85b;
+  outline-offset: 2px;
+}
+.lab-toolbar button {
+  margin: 2px;
+}
+#play-advice:enabled {
+  color: #ffc85b;
+  border-color: currentColor;
+}
+#milestone {
+  color: #b9dda7;
+}
+@media (min-width: 854px) {
+  main {
+    display: grid;
+    grid-template-columns: 400px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 12px 28px;
+  }
+  .lab-field {
+    grid-area: 1 / 1 / 4 / 2;
+    margin: 0 auto;
+  }
+  .lab-toolbar,
+  .lab-advice,
+  .lab-controls {
+    margin: 0;
+  }
+  .lab-controls h2 {
+    margin: 0;
+  }
+}
+@media (max-width: 560px) {
+  h1 {
+    font-size: 24px;
+    margin: 0;
+  }
+  header p,
+  .lab-toolbar button {
+    font-size: 14px;
+  }
+  .lab-toolbar {
+    margin-bottom: 12px;
+  }
+  .tst-mode,
+  #bags {
+    gap: 2px;
+  }
+  #seed {
+    width: 12ch;
+    padding: 6px;
+  }
+}
