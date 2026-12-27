@@ -49,7 +49,6 @@ const files = [
     'st-binding.js',
     'st-lab.js',
     'lab-player.js',
-    'infinite-tst-coach.js',
     'infinite-tst-random.js',
     'infinite-tst-simulation.js',
     'infinite-tst.js',
@@ -108,6 +107,7 @@ async function boot(
   {
     storage = {},
     seed = SEED,
+    randomWords,
     autoLoadImages = true,
     startupAssetFaults = {},
     expectStartupFailure = false,
@@ -264,6 +264,19 @@ async function boot(
         });
         for (const [key, value] of Object.entries(storage))
           w.localStorage.setItem(key, value);
+        // A new seven-bag session draws one unsigned word from Web Crypto.
+        // Provide a finite sequence before the real page scripts start.
+        if (randomWords) {
+          const draws = randomWords.values();
+          w.crypto.getRandomValues = (buffer) => {
+            assert.ok(buffer instanceof w.Uint32Array);
+            assert.equal(buffer.length, 1);
+            const draw = draws.next();
+            assert.ok(!draw.done, 'Unexpected extra random draw');
+            buffer[0] = draw.value;
+            return buffer;
+          };
+        }
         w.Math.random = () => {
           if (++randomCalls > 10000) return fail('Random-call budget exceeded');
           randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;

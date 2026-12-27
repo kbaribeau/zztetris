@@ -371,7 +371,7 @@
   const samePose = (a, b) =>
     ['x', 'y', 'rotation', 'type'].every((k) => a?.[k] === b?.[k]);
   const full = (e) => e.type === 'T' && e.spin === 'full' && e.lines === 3;
-  function validates(state, advice) {
+  function validates(state, advice, expectedSpin) {
     if (
       R.validate(state).length ||
       state.rules !== R.PROFILE.id ||
@@ -381,6 +381,7 @@
       !advice ||
       advice.kind !== 'supported' ||
       !Array.isArray(advice.actions) ||
+      (!state.canHold && advice.actions.includes('HOLD')) ||
       !['supply', 'tower', 'spin'].includes(advice.role)
     )
       return false;
@@ -393,6 +394,7 @@
       !e.topOut &&
       samePose(e.target, advice.target) &&
       e.lines === advice.lines &&
+      (expectedSpin === undefined || e.spin === expectedSpin) &&
       (advice.role === 'spin' ? full(e) : e.lines === 0) &&
       (advice.role === 'supply'
         ? e.cells.every(([x]) => x >= 4)
@@ -400,6 +402,37 @@
     );
   }
   function decide(input, triples = 0) {
+    return recommend(input, triples);
+  }
+
+  // A page owns this preference for just one piece. Do not carry it over a
+  // lock, Undo or reset. The ordinary empty-board coach has no preference.
+  function forTurn(triples) {
+    const turn = {};
+    return (input, action) => recommend(input, triples, turn, action);
+  }
+
+  // Only Hold can change the inventory before a lock. An empty Hold reveals
+  // one new preview. After that, swaps alternate between two inventories.
+  // Pose and kick evidence are checked by native replay from the new state.
+  function sameTurn(from, to) {
+    if (!from.board.every((row, i) => row === to.board[i])) return false;
+    for (let swaps = 0; swaps <= 2; swaps++) {
+      if (
+        from.active.type === to.active.type &&
+        from.hold === to.hold &&
+        from.canHold === to.canHold &&
+        from.queue.every((piece, i) => piece === to.queue[i])
+      )
+        return true;
+      if (swaps === 2 || !from.canHold) break;
+      from = R.move(from, 'HOLD');
+      if (from.topOut) break;
+    }
+    return false;
+  }
+
+  function recommend(input, triples, turn, action) {
     const budget = {
       attempts: 0,
       depth: 0,
@@ -426,14 +459,84 @@
     // Exclude any host-only generation state, even when this function
     // is called outside the lab.
     const { board, active, hold, canHold, queue, rules } = input;
-    const state = R.createState({ board, active, hold, canHold, queue, rules }),
-      root = read(state.board, triples % 4);
+    const state = R.createState({ board, active, hold, canHold, queue, rules });
+
+    function checked(event, kind, actions, work = usage()) {
+      const label =
+        kind === 'spin'
+          ? 'Spin under the overhang for a full Triple.'
+          : kind === 'tower'
+            ? 'Build the tower while leaving the T slot open.'
+            : 'Fill the supporting rows on the right without covering a gap.';
+      const advice = {
+        kind: 'supported',
+        target: { ...event.target },
+        actions,
+        lines: event.lines,
+        label: (actions[0] === 'HOLD' ? 'Hold first. ' : '') + label,
+        role: kind,
+        work,
+      };
+      if (!validates(state, advice, event.spin) || Date.now() >= budget.end)
+        return null;
+      if (turn)
+        turn.goal = {
+          state,
+          event,
+          role: kind,
+          actions: actions.slice(),
+          work: { ...work },
+        };
+      return advice;
+    }
+
+    // The actual pose, kick evidence and visible inventory determine whether
+    // this landing can still be played. A new preview alone is no reason to
+    // switch. Charge this attempt and any fallback to one decision budget.
+    const goal = turn?.goal;
+    if (goal && sameTurn(goal.state, state)) {
+      const { event, role } = goal;
+      const { target, spin } = event;
+      // Replay a matching suffix from the real pose, including kick evidence.
+      // A different input needs a new path to the same native event.
+      if (action !== undefined && goal.actions[0] === action) {
+        const rest = checked(event, role, goal.actions.slice(1), goal.work);
+        if (rest) return rest;
+      }
+      const paths = R.targetedPlacements(state, [{ ...target, spin }], {
+        allowHold: state.canHold,
+        maxNodes: limits.maxNativeNodes,
+        deadline: budget.end,
+      });
+      budget.visited += paths.visited;
+      if (!paths.complete) budget.partial = true;
+      // Prefer a direct route from the player's piece over swapping it out
+      // and back to spawn under the lab's unlimited Hold rules.
+      const p = paths.placements.find((x) => !x.hold) || paths.placements[0];
+      if (p) {
+        const kept = checked(event, role, p.witness);
+        if (kept) return kept;
+      }
+      if (
+        !paths.complete ||
+        Date.now() >= budget.end ||
+        budget.visited >= limits.maxNativeNodes
+      ) {
+        budget.partial = true;
+        return stop(
+          'No move verified from here. You can keep playing manually.',
+        );
+      }
+    }
+    const root = read(state.board, triples % 4);
     if (!root)
       return stop(
-        'Outside the supported tower shapes. Undo or restart for advice.',
+        'This board is outside the supported tower shapes. You can keep playing manually.',
       );
+
     const options = search(state, root, budget);
     for (const { target, swap, kind } of options) {
+      if (swap && !state.canHold) continue;
       const entry = swap ? R.move(state, 'HOLD') : state;
       if (!entry || entry.active?.type !== target.type || entry.topOut)
         continue;
@@ -455,25 +558,12 @@
       );
       if (!p) continue;
       const actions = swap ? ['HOLD', ...p.witness] : p.witness;
-      const label = spin
-        ? 'Spin under the overhang for a full Triple.'
-        : kind === 'tower'
-          ? 'Build the tower while leaving the T slot open.'
-          : 'Fill the supporting rows on the right without covering a gap.';
-      const advice = {
-        kind: 'supported',
-        target: p.target,
-        actions,
-        lines: p.event.lines,
-        label: (swap ? 'Hold first. ' : '') + label,
-        role: kind,
-        work: usage(),
-      };
-      if (validates(state, advice) && Date.now() < budget.end) return advice;
+      const advice = checked(p.event, kind, actions);
+      if (advice) return advice;
     }
     return stop(
-      'No checked continuation for this tower. Undo or restart to try another setup.',
+      'No checked continuation from here. You can keep playing manually.',
     );
   }
-  return Object.freeze({ decide, validates, full, limits });
+  return Object.freeze({ decide, forTurn, validates, full, limits });
 });

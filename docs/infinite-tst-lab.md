@@ -1,44 +1,35 @@
-# Infinite TST Lab (ZZ-84, ZZ-87, ZZ-89, ZZ-90)
+# Infinite TST Lab
 
-Open `infinite-tst.html` through shared navigation, or serve the checkout
-(e.g. `python3 -m http.server 8000`) and visit
+Choose **Infinite TST Lab** in the main navigation. For local practice, serve
+the checkout with `python3 -m http.server 8000` and open
 `http://localhost:8000/infinite-tst.html`.
 
-## Teaching drill
+## Random practice
 
-The drill starts on an empty board and reaches eight full T-spin Triples in
-two cycles for 24 lines in 76 locks. The recorded placements follow the
-[Nilgiri306 Sprint reference](../references/infinite-tst/README.md#second-reference-tst-perpetual-engine-sprint).
-It preserves the first 39 locks of ZZ-84; the old synthetic preview tail is
-replaced so the sequence can continue. Start a fresh drill rather than
-expecting an already-open four-Triple run to gain the extended route.
+The board starts empty with a shuffled seven-bag. Build the tower in the
+shaded columns on the left and fill the rows on the right. Gold outlines
+the suggested placement. Gray outlines the hard drop from your current
+position.
 
-The fixed sequence uses valid seven-bags, with an independently reconstructed
-draw order and five explicitly coached Hold actions. These Hold actions prove
-a playable route, not the source player's exact Hold inputs. It is a repeatable
-drill, not a particular game's PRNG seed or arbitrary random-seed coverage.
+Below the board, **Play suggested move** plays one checked placement.
+Use **Advice** to hide or show the suggestion. You can also follow the
+moves manually, including Hold. Focus the board to play with your
+keyboard after using a button.
 
-Each suggestion is checked through native SRS+ reachability and must match
-the expected clear, spin, and public inventory. Hold can be performed manually
-or as part of the suggested move. Players can play manually, play a checked
-suggestion, undo a lock, or restart from empty. The coach abstains outside the
-recorded route and does not give recovery advice. After the eighth Triple,
-manual play remains available.
+- **Undo** rewinds the current partial move or the last locked piece.
+- **Restart** clears the board and repeats the same bags.
+- **New game** clears the board and shuffles a fresh sequence.
 
-The lab tests compare every played footprint and resulting board against the
-reference prefix, validate the eight native full-TST classifications, and
-verify manual/assisted Hold, Undo, and Restart.
+You can move and rotate in a different order. The coach first looks for
+a legal way to reach the gold outline from the piece’s current position.
+A new preview after Hold alone won’t move that outline. A Triple still
+requires a full spin. The same T shape in the slot without the finishing
+rotation can clear three lines without scoring a T-spin Triple.
 
-Focused verification: `node --test test/infinite-tst.test.cjs test/navigation.test.cjs`.
-
-## Random seven-bags
-
-Select **Random bags** to start from an empty field. Leave the seed blank for a
-new deal, or enter a whole number from 0 through 4294967295 to reproduce a
-deal. **Restart bags** repeats the displayed seed. **Teaching drill** returns
-to the reference sequence. These modes share Hold, manual moves, advice and
-Undo. Focus the board to play with your keyboard after using a button.
-Undo during a partial move in random practice rewinds that move.
+If the placement is out of reach, the coach checks for another move.
+When it has no suggestion, you can play manually. Each lock starts a fresh
+check of the board and visible pieces. Advice returns automatically once
+the coach finds a supported move, provided advice is on.
 
 The host deals one seven-bag at a time. Only the board, active piece, Hold,
 six previews, current rules and number of Triples inform advice. The coach
@@ -46,12 +37,20 @@ projects four tower phases and a solid supply stack in columns 5 through 10.
 It protects the lower T entrance in column 4. It can spend a T on the right
 to support a score. Among otherwise similar plans it prefers to save that T.
 A setup checks the next placement only. The coach can run out of supported
-moves. Manual play remains available, and Undo or Restart returns to the
-suggested route. This is a finite practice benchmark with no claim of
-indefinite play or recovery coaching.
+moves. The coach still uses the same tower patterns and search limits.
+Some positions can remain unsupported. The practice benchmark measures
+eight Triples and does not establish indefinite play.
 
-The [fixed panel](../scripts/infinite-tst-fixed20.json) is separate from the
-teaching drill and other labs. Its first goal is four full native T-spin
+## Deterministic checks
+
+The [reference sequence](../references/infinite-tst/README.md#second-reference-tst-perpetual-engine-sprint)
+remains an internal regression fixture. Its eight full Triples use 76 locks
+and five reconstructed Hold actions. The page tests supply known random
+deals through the test host and exercise the real controls. Players do
+not need to select a mode or enter a seed.
+
+The [fixed panel](../scripts/infinite-tst-fixed20.json) is separate from
+the reference sequence and other labs. Its first goal is four full native T-spin
 Triples on every seed with no other clears. The experiment follows each game
 until eight Triples, abstention, a disallowed clear, top-out or 120 locks.
 Use a fresh local output folder outside the repository with Node 24.22.0.

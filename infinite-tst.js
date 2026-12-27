@@ -1,8 +1,7 @@
-/* Teaching drill and public-preview practice share the native lab controls. */
+/* Random seven-bag practice with the shared lab controls. */
 (function (root) {
   'use strict';
   const R = root.STRules,
-    C = root.InfiniteTstCoach,
     random = root.TstRandom,
     bags = root.TstSimulation;
   const $ = (id) => document.getElementById(id);
@@ -19,21 +18,15 @@
     history,
     turnStart,
     advice,
-    broken;
-  const drillHelp = $('help').textContent,
-    drillNote = $('session-note').textContent;
+    suggest;
   let coachEnabled = true,
-    seed = null,
+    seed,
     supply,
     route;
-  const fromBags = () => seed !== null;
   function draw() {
     // Keep previously revealed pieces for undo. Never hand the generator,
     // the seed or the cached tail to a planner.
-    if (cursor >= future.length) {
-      if (fromBags()) future.push(supply());
-      else future.push(...LabPlayer.bag());
-    }
+    if (cursor >= future.length) future.push(supply());
     return future[cursor++];
   }
   function refill() {
@@ -46,50 +39,48 @@
       lines,
       locks,
       triples,
-      broken,
     };
+  }
+  function newGame() {
+    seed = root.crypto.getRandomValues(new Uint32Array(1))[0];
+    reset();
   }
   function reset() {
     stopRepeating();
-    const practice = fromBags();
-    $('drill').setAttribute('aria-pressed', String(!practice));
-    $('random').setAttribute('aria-pressed', String(practice));
-    $('new').textContent = practice ? 'Restart bags' : 'Restart drill';
-    $('help').textContent = practice
-      ? 'Each suggestion checks one placement using Hold and six previews. The next Triple can depend on pieces you cannot see yet. Undo or restart to return to a checked move.'
-      : drillHelp;
-    $('session-note').textContent = practice
-      ? 'Playing seed ' + seed + '. Restart to repeat these bags from empty.'
-      : drillNote;
-    $('seed-error').hidden = true;
-    $('seed').removeAttribute('aria-invalid');
-    if (practice) {
-      supply = bags.generator(seed);
-      future = [];
-      cursor = 0;
-      state = bags.initial(draw);
-    } else {
-      state = C.newDrill();
-      future = [...C.stream];
-      cursor = 7;
-    }
-    route = null;
+    supply = bags.generator(seed);
+    future = [];
+    cursor = 0;
+    state = bags.initial(draw);
     lines = locks = triples = 0;
-    broken = false;
+    startTurn();
     history = [];
     turnStart = null;
     refresh();
   }
-  function refresh() {
+  function startTurn() {
+    route = null;
+    suggest = random.forTurn(triples);
+  }
+  function refresh(action) {
     advice = null;
-    if (coachEnabled && !broken && !state.topOut) {
-      if (fromBags()) {
-        route ??= random.decide(state, triples);
-        advice = route;
-      } else advice = C.decide(state, locks);
+    if (coachEnabled && !state.topOut) {
+      route ??= suggest(state, action);
+      advice = route;
     }
     render();
   }
+  const actionNames = {
+    L: 'Left',
+    R: 'Right',
+    SD: 'Down',
+    CW: 'CW',
+    CCW: 'CCW',
+    R180: '180°',
+    HD: 'Hard drop',
+    HOLD: 'Hold',
+    RESET: 'Restart',
+    UNDO: 'Undo',
+  };
   function compact(actions) {
     return actions
       .reduce((parts, action) => {
@@ -99,17 +90,9 @@
         return parts;
       }, [])
       .map(({ action, count }) => {
-        const names = {
-          L: 'Left',
-          R: 'Right',
-          SD: 'Down',
-          CW: 'CW',
-          CCW: 'CCW',
-          R180: '180°',
-          HD: 'Hard drop',
-          HOLD: 'Hold',
-        };
-        return (names[action] || action) + (count > 1 ? ' ×' + count : '');
+        return (
+          (actionNames[action] || action) + (count > 1 ? ' ×' + count : '')
+        );
       })
       .join(' → ');
   }
@@ -146,36 +129,28 @@
       !state.topOut && state.active ? 'Unlimited swaps' : 'Unavailable';
     $('lines').textContent = lines;
     $('pieces').textContent = locks;
-    $('undo').disabled = !history.length;
+    $('undo').disabled = !turnStart && !history.length;
     $('status').textContent = state.topOut
       ? 'Game over. Restart or undo to try again.'
-      : !fromBags() && locks >= C.stepCount && !broken
-        ? 'Drill complete: eight T-spin Triples. You can keep playing or restart.'
-        : broken
-          ? 'Off the checked route. Manual play is still available. Undo or restart for advice.'
-          : !coachEnabled
-            ? 'Advice off.'
-            : advice?.kind === 'supported'
-              ? advice.label +
-                ' ' +
-                advice.target.type +
-                ': ' +
-                compact(advice.actions)
-              : advice?.reason || 'No checked advice.';
+      : !coachEnabled
+        ? 'Advice off.'
+        : advice?.kind === 'supported'
+          ? advice.label +
+            ' ' +
+            advice.target.type +
+            ': ' +
+            compact(advice.actions)
+          : advice?.reason || 'No checked advice.';
+    const right = bags.right(state.board);
     $('milestone').textContent =
-      `${triples} / ${C.goal} T-spin Triples · ${lines} lines cleared`;
-    if (fromBags()) {
-      const right = bags.right(state.board);
-      $('milestone').textContent =
-        triples +
-        ' full T-spin Triple' +
-        (triples === 1 ? '' : 's') +
-        ' · Right peak ' +
-        right.peak +
-        ' · ' +
-        right.headroom +
-        ' rows of headroom';
-    }
+      triples +
+      ' full T-spin Triple' +
+      (triples === 1 ? '' : 's') +
+      ' · Right peak ' +
+      right.peak +
+      ' · ' +
+      right.headroom +
+      ' rows of headroom';
     $('play-advice').disabled = advice?.kind !== 'supported';
     document
       .querySelectorAll('[data-action]')
@@ -210,10 +185,10 @@
       return;
     }
     if (action === 'UNDO') {
-      const saved = (fromBags() && turnStart) || history.pop();
+      const saved = turnStart || history.pop();
       if (saved) {
-        ({ state, cursor, lines, locks, triples, broken } = saved);
-        route = null;
+        ({ state, cursor, lines, locks, triples } = saved);
+        startTurn();
         turnStart = null;
       }
       refresh();
@@ -223,74 +198,32 @@
     const next = R.move(state, action);
     if (next === state) return;
     if (!turnStart) turnStart = save();
-    // Keep the checked destination through manual Hold and movement.
-    // Seeing a fresh preview mid-move must not retarget the landing.
-    if (fromBags() && !broken) {
-      if (route?.kind !== 'supported' || route.actions[0] !== action) {
-        broken = true;
-        route = null;
-      } else if (action === 'HD') route = null;
-      else
-        route = {
-          ...route,
-          actions: route.actions.slice(1),
-          label: route.label.replace(/^Hold first\. /, ''),
-        };
-    }
+    route = null;
     state = next;
     if (action === 'HD') {
       history.push(turnStart);
       if (history.length > 100) history.shift();
       turnStart = null;
       const e = state.lastEvent;
-      if (
-        !fromBags() &&
-        locks < C.stepCount &&
-        !C.matchesDrillLock(e, locks, state)
-      )
-        broken = true;
       locks++;
       lines += e.lines;
-      if (e.type === 'T' && e.lines === 3 && e.spin === 'full') triples++;
+      if (random.full(e)) triples++;
+      startTurn();
     }
     refill();
-    if (
-      fromBags() &&
-      route?.kind === 'supported' &&
-      !random.validates(state, route)
-    ) {
-      route = null;
-      broken = true;
-    }
-    refresh();
+    refresh(action);
   }
   document
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
-  $('drill').addEventListener('click', () => {
-    seed = null;
+  $('random').addEventListener('click', () => {
+    newGame();
+    $('b').focus();
+  });
+  $('new').addEventListener('click', () => {
     reset();
     $('b').focus();
   });
-  $('bags').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = $('seed').value.trim();
-    if (text && (!/^[0-9]{1,10}$/.test(text) || Number(text) > 0xffffffff)) {
-      $('seed-error').textContent =
-        'Enter a whole number between 0 and 4294967295.';
-      $('seed-error').hidden = false;
-      $('seed').setAttribute('aria-invalid', 'true');
-      $('seed').focus();
-      return;
-    }
-    seed = text
-      ? Number(text)
-      : root.crypto.getRandomValues(new Uint32Array(1))[0];
-    $('seed').value = '';
-    reset();
-    $('b').focus();
-  });
-  $('new').addEventListener('click', reset);
   $('undo').addEventListener('click', () => input('UNDO'));
   $('coach-toggle').addEventListener('click', () => {
     coachEnabled = !coachEnabled;
@@ -304,17 +237,26 @@
     if (
       !replay.valid ||
       replay.events.length !== 1 ||
-      !(fromBags()
-        ? random.validates(state, advice)
-        : C.matchesDrillLock(replay.events[0], locks, replay.state))
+      !random.validates(state, advice)
     )
       return;
     for (const action of actions) input(action);
   });
-  $('controls').textContent =
-    Object.entries(keys)
-      .map(([key, action]) => `${key}: ${action.toLowerCase()}`)
-      .join(' · ') + ' · Set bindings in Game Settings.';
+  const keyNames = {
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    ArrowDown: '↓',
+    ArrowUp: '↑',
+    ShiftLeft: 'Left Shift',
+    ShiftRight: 'Right Shift',
+  };
+  for (const [code, action] of Object.entries(keys)) {
+    const key = document.createElement('kbd');
+    key.textContent = keyNames[code] || code.replace(/^Key([A-Z])$/, '$1');
+    const label = document.createElement('span');
+    label.append(key, ' ', actionNames[action]);
+    $('controls').append(label, ' ');
+  }
   function stopRepeating() {
     for (const timer of repeating.values()) {
       clearTimeout(timer.timeout);
@@ -359,9 +301,11 @@
   root.InfiniteTst = Object.freeze({
     snapshot: () => ({
       ...save(),
+      // Preserve the snapshot diagnostic without storing an input latch.
+      broken: advice?.kind === 'abstain',
       seed,
       advice: advice && JSON.parse(JSON.stringify(advice)),
     }),
   });
-  reset();
+  newGame();
 })(globalThis);

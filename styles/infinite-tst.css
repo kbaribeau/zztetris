@@ -5,112 +5,142 @@
   pointer-events: none;
 }
 
-.tst-mode,
-#bags {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.tst-mode button[aria-pressed='true'] {
-  background: #294134;
-  border-color: #b9dda7;
-  box-shadow: inset 0 -3px #b9dda7;
-}
-.tst-mode label {
-  margin-left: 4px;
-}
-#seed {
-  box-sizing: border-box;
-  width: 13ch;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  color: white;
-  padding: 8px;
-  border: 1px solid #999;
-  background: #151515;
-}
-#seed::placeholder {
-  color: #bfbfbf;
-}
-#seed:focus-visible {
-  outline: 3px solid #ffc85b;
-  outline-offset: 3px;
-}
-#seed-error {
-  color: #ffbe9f;
-}
-@media (max-width: 371px) {
-  .queue,
-  .queue canvas {
-    width: 46px;
-  }
-  .queue h2 {
-    font-size: 13px;
-  }
-}
-
-/* Keep the landing and the button that plays it together on a laptop. */
 header {
   padding-bottom: 0;
 }
 header p,
-.lab-toolbar p,
-.lab-advice p {
+.tst-status p,
+main > .lab-note {
   margin: 6px 0;
+}
+.lab-field-scroll {
+  padding-block: 4px;
 }
 #b:focus-visible {
   outline: 2px solid #ffc85b;
   outline-offset: 2px;
 }
-.lab-toolbar button {
-  margin: 2px;
+.lab-session-counter:first-child {
+  border-right: 1px solid #666;
+}
+.lab-advice,
+.lab-controls {
+  margin-top: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+.tst-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.tst-actions,
+.lab-controls .lab-buttons {
+  justify-content: center;
+}
+#coach-toggle {
+  width: 7em;
 }
 #play-advice:enabled {
   color: #ffc85b;
   border-color: currentColor;
 }
+main button:disabled {
+  background: #292929;
+  color: #aaa;
+  border-color: #666;
+  cursor: default;
+}
 #milestone {
+  margin-bottom: 0;
   color: #b9dda7;
 }
-@media (min-width: 854px) {
-  main {
-    display: grid;
-    grid-template-columns: 400px minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
-    gap: 12px 28px;
-  }
-  .lab-field {
-    grid-area: 1 / 1 / 4 / 2;
-    margin: 0 auto;
-  }
-  .lab-toolbar,
-  .lab-advice,
-  .lab-controls {
-    margin: 0;
-  }
-  .lab-controls h2 {
-    margin: 0;
-  }
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0;
 }
-@media (max-width: 560px) {
+kbd {
+  font: inherit;
+  font-weight: 600;
+  padding: 1px 5px;
+  border: 1px solid #666;
+  border-radius: 3px;
+}
+#help {
+  margin-top: 14px;
+}
+.tst-status {
+  margin: 12px 0;
+}
+#status {
+  color: #ffc85b;
+}
+
+@media (max-width: 640px) {
   h1 {
     font-size: 24px;
     margin: 0;
   }
   header p,
-  .lab-toolbar button {
+  .lab-buttons button {
     font-size: 14px;
   }
-  .lab-toolbar {
-    margin-bottom: 12px;
+  .lab-controls,
+  .lab-advice {
+    padding: 8px;
+    margin-top: 8px;
   }
-  .tst-mode,
-  #bags {
-    gap: 2px;
+  .tst-actions .lab-buttons {
+    width: 100%;
   }
-  #seed {
-    width: 12ch;
-    padding: 6px;
+  .tst-actions button {
+    flex: auto;
+  }
+  .lab-controls .lab-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(50px, 1fr)) minmax(
+        max-content,
+        1.4fr
+      );
+    gap: 6px;
+  }
+  .lab-controls button {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 640px) and (max-height: 750px) {
+  .lab-session-counter {
+    padding-block: 3px;
+    gap: 0;
+  }
+  .lab-controls,
+  .lab-advice {
+    padding-block: 6px;
+    margin-top: 4px;
+  }
+}
+@media (max-width: 371px) {
+  .lab-field-scroll {
+    margin-inline: -12px;
+    max-width: none;
+  }
+  .lab-field {
+    width: min(100%, 330px);
+  }
+  .queue {
+    flex: 1;
+    min-width: 0;
+  }
+  .queue canvas {
+    width: 100%;
+  }
+  .queue h2 {
+    font-size: 13px;
+  }
+  #hold-state {
+    font-size: 11px;
+    overflow-wrap: anywhere;
   }
 }

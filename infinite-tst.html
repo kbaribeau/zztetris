@@ -13,125 +13,119 @@
     <nav class="app-nav" aria-label="Main navigation"></nav>
     <header>
       <h1>Infinite TST Lab</h1>
-      <p>
-        Alternate T-spin Triple towers in a guided drill or play shuffled
-        seven-bags from empty.
-      </p>
+      <p>Build the tower on the left. Fill on the right.</p>
     </header>
     <main>
-      <section class="lab-toolbar" aria-label="Practice session">
-        <div class="tst-mode">
-          <button id="drill" aria-pressed="true">Teaching drill</button>
-          <form id="bags">
-            <button type="submit" id="random" aria-pressed="false">
-              Random bags
-            </button>
-            <label
-              >Seed
-              <input
-                id="seed"
-                type="text"
-                inputmode="numeric"
-                placeholder="Auto"
-                aria-describedby="seed-note"
-            /></label>
-          </form>
-        </div>
-        <p class="lab-note" id="seed-note">
-          Leave the seed blank to shuffle. Enter a number to repeat a deal.
-        </p>
-        <p id="seed-error" role="alert" hidden></p>
-        <button id="new">Restart drill</button>
-        <button id="undo">Undo last placement</button>
-        <button id="play-advice" disabled>Play suggested move</button>
-        <p class="lab-note" id="session-note">
-          The same seven-bag sequence is used each time you restart the drill.
-        </p>
-      </section>
-      <div class="lab-field">
-        <div class="queue">
-          <h2>HOLD</h2>
-          <canvas
-            id="h"
-            width="90"
-            height="70"
-            aria-label="Held piece"
-          ></canvas>
-          <p id="hold-state" class="lab-note"></p>
-        </div>
-        <div class="lab-board-stack">
-          <div class="lab-board">
+      <div class="lab-field-scroll">
+        <div class="lab-field">
+          <div class="queue">
+            <h2>HOLD</h2>
             <canvas
-              id="b"
-              tabindex="0"
-              aria-describedby="controls"
-              width="200"
-              height="440"
-              aria-label="Ten-column board; tower region is highlighted"
+              id="h"
+              width="90"
+              height="70"
+              aria-label="Held piece"
             ></canvas>
-            <svg
-              id="tst-target"
-              width="200"
-              height="440"
-              aria-label="Checked placement target"
-            ></svg>
+            <p id="hold-state" class="lab-note"></p>
           </div>
-          <div class="lab-session-counters">
-            <div class="lab-session-counter">
-              <span class="lab-counter-label">Pieces locked</span
-              ><strong id="pieces" class="lab-counter-value">0</strong>
+          <div class="lab-board-stack">
+            <div class="lab-board">
+              <canvas
+                id="b"
+                tabindex="0"
+                aria-describedby="status help controls"
+                width="200"
+                height="440"
+                aria-label="Ten-column board; tower region is highlighted"
+              ></canvas>
+              <svg
+                id="tst-target"
+                width="200"
+                height="440"
+                aria-label="Checked placement target"
+              ></svg>
             </div>
-            <div class="lab-session-counter">
-              <span class="lab-counter-label">Lines cleared</span
-              ><strong id="lines" class="lab-counter-value">0</strong>
+            <div class="lab-session-counters">
+              <div class="lab-session-counter">
+                <span class="lab-counter-label">Pieces locked</span
+                ><strong id="pieces" class="lab-counter-value">0</strong>
+              </div>
+              <div class="lab-session-counter">
+                <span class="lab-counter-label">Lines cleared</span
+                ><strong id="lines" class="lab-counter-value">0</strong>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="queue">
-          <h2>NEXT</h2>
-          <canvas
-            id="n"
-            width="90"
-            height="370"
-            aria-label="Next pieces"
-          ></canvas>
+          <div class="queue">
+            <h2>NEXT</h2>
+            <canvas
+              id="n"
+              width="90"
+              height="370"
+              aria-label="Next pieces"
+            ></canvas>
+          </div>
         </div>
       </div>
-      <section class="lab-advice" aria-label="Infinite TST coaching status">
-        <button id="coach-toggle" aria-pressed="true">Advice ON</button>
-        <p id="status" role="status"></p>
-        <p id="milestone" class="lab-note"></p>
-        <p class="lab-note">
-          Gold marks the target. Grey shows the hard drop. The tower is on the
-          left and the right side supplies the rows to clear.
-        </p>
-        <p class="lab-note" id="help">
-          Two cycles, eight T-spin Triples. Off-route play is allowed, but the
-          draft coach does not try to repair the position. Undo or restart to
-          get back to the drill.
-        </p>
-      </section>
-      <section class="lab-controls" aria-label="Play controls">
-        <h2>Manual controls</h2>
-        <p id="controls" class="lab-note"></p>
-        <div class="lab-buttons">
-          <button data-action="L" aria-label="Move left">←</button
-          ><button data-action="R" aria-label="Move right">→</button>
-          <button data-action="SD">Down</button
-          ><button data-action="CCW" aria-label="Rotate counterclockwise">
-            ↶</button
-          ><button data-action="CW" aria-label="Rotate clockwise">↷</button>
-          <button data-action="R180" aria-label="Rotate 180 degrees">
-            180°</button
-          ><button data-action="HOLD">Hold</button
-          ><button data-action="HD">Hard drop</button>
+      <section class="lab-advice" aria-label="Practice controls">
+        <div class="tst-actions">
+          <div class="lab-buttons">
+            <button
+              type="button"
+              id="play-advice"
+              aria-describedby="status"
+              disabled
+            >
+              Play suggested move
+            </button>
+            <button type="button" id="coach-toggle" aria-pressed="true">
+              Advice ON
+            </button>
+          </div>
+          <div class="lab-buttons" role="group" aria-label="Practice session">
+            <button type="button" id="undo" disabled>Undo</button>
+            <button type="button" id="new" aria-describedby="session-note">
+              Restart
+            </button>
+            <button type="button" id="random" aria-describedby="session-note">
+              New game
+            </button>
+          </div>
         </div>
       </section>
+      <section class="lab-controls" aria-label="Manual controls">
+        <div class="lab-buttons">
+          <button data-action="L" aria-label="Move left">←</button>
+          <button data-action="R" aria-label="Move right">→</button>
+          <button data-action="SD">Down</button>
+          <button data-action="HOLD">Hold</button>
+          <button data-action="CCW" aria-label="Rotate counterclockwise">
+            ↶
+          </button>
+          <button data-action="CW" aria-label="Rotate clockwise">↷</button>
+          <button data-action="R180" aria-label="Rotate 180 degrees">
+            180°
+          </button>
+          <button data-action="HD">Hard drop</button>
+        </div>
+      </section>
+      <div class="tst-status">
+        <p id="status" role="status" aria-live="polite"></p>
+        <p id="milestone" class="lab-note"></p>
+      </div>
+      <p id="controls" class="lab-note"></p>
+      <p class="lab-note" id="help">
+        Gold marks the suggested placement. Gray shows where a hard drop lands.
+        The coach checks one move using Hold and six previews.
+      </p>
+      <p class="lab-note" id="session-note">
+        New game shuffles the bags. Restart repeats the same pieces.
+      </p>
+      <p class="lab-note">Change key bindings in Game Settings.</p>
     </main>
     <script src="st-rules.js"></script>
     <script src="st-binding.js"></script>
     <script src="lab-player.js"></script>
-    <script src="infinite-tst-coach.js"></script>
     <script src="infinite-tst-random.js"></script>
     <script src="infinite-tst-simulation.js"></script>
     <script src="infinite-tst.js"></script>

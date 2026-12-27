@@ -4,8 +4,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const R = require('../st-rules.js');
 const C = require('../infinite-tst-coach.js');
+const { seeds } = require('../scripts/infinite-tst-fixed20.json');
+const S = require('../infinite-tst-simulation.js');
 const { withPage } = require('./support/page.cjs');
-const { settings } = require('./support/pages.cjs');
+const { settings, DEFAULT_CONFIG } = require('./support/pages.cjs');
 
 test('Infinite TST: empty start replays the first eight reference Triples', () => {
   let state = C.newDrill();
@@ -90,54 +92,169 @@ test('Infinite TST: abstains off-route and rejects mismatched outcomes', () => {
   assert.equal(C.matchesDrillLock({ ...event, spin: 'full' }, 0), false);
   assert.equal(C.matchesDrillLock({ ...event, topOut: true }, 0), false);
 });
-test('Infinite TST page: can play advice, keep playing off-route, undo and restart', () =>
-  withPage('infinite-tst.html', { storage: settings() }, (g) => {
+const page = (check) =>
+  withPage(
+    'infinite-tst.html',
+    { storage: settings(), randomWords: seeds.slice(0, 2) },
+    check,
+  );
+
+test('Infinite TST opens directly in random practice with the play controls after the field', () =>
+  page((g) => {
+    const { document, Node } = g.window;
     const snap = () => g.window.InfiniteTst.snapshot();
-    assert.match(g.element('#status').textContent, /Build the first tower/);
+    assert.equal(
+      document.querySelector(
+        'main form, main input, main select, #seed, #drill',
+      ),
+      null,
+    );
+    assert.doesNotMatch(document.body.textContent, /drill|seed/i);
+    assert.equal(g.window.InfiniteTstCoach, undefined);
+    assert.ok(
+      !g.requests.some((url) => url.endsWith('/infinite-tst-coach.js')),
+    );
+    const actions = Array.from(
+      document.querySelectorAll('[data-action]'),
+      (b) => b.dataset.action,
+    );
+    assert.deepEqual(actions.sort(), [
+      'CCW',
+      'CW',
+      'HD',
+      'HOLD',
+      'L',
+      'R',
+      'R180',
+      'SD',
+    ]);
+    const field = g.element('.lab-field');
+    for (const control of document.querySelectorAll('main button')) {
+      assert.ok(!field.contains(control));
+      assert.ok(
+        field.compareDocumentPosition(control) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+    assert.equal(g.element('#status').getAttribute('aria-live'), 'polite');
     assert.equal(g.element('#tst-target').children.length, 4);
-    assert.ok(snap().state.board.every((row) => row === '..........'));
-    for (const action of snap().advice.actions)
-      g.element(`[data-action="${action}"]`).click();
-    assert.equal(snap().locks, 1);
-    assert.equal(snap().broken, false);
-    assert.equal(snap().triples, 0);
-    assert.equal(snap().lines, 0);
-    g.element('#undo').click();
-    assert.equal(snap().locks, 0);
-    assert.equal(snap().triples, 0);
-
-    g.element('[data-action="HD"]').click();
-    assert.equal(snap().locks, 1);
-    assert.equal(snap().broken, true);
-    assert.match(g.element('#status').textContent, /Off the checked route/);
-    assert.equal(g.element('#play-advice').disabled, true);
+    assert.equal(
+      g.element('#h').getAttribute('aria-label'),
+      'Held piece: none',
+    );
+    assert.equal(
+      g.element('#n').getAttribute('aria-label'),
+      'Next pieces: ' + snap().state.queue.join(' '),
+    );
+    assert.equal(g.element('#undo').disabled, true);
+    const start = snap();
+    g.tap('KeyA');
+    assert.equal(
+      g.element('#coach-toggle').getAttribute('aria-pressed'),
+      'false',
+    );
     assert.equal(g.element('#tst-target').children.length, 0);
-    assert.equal(g.element('[data-action="HD"]').disabled, false);
+    assert.equal(g.element('#play-advice').disabled, true);
+    g.tap('KeyA');
+    assert.deepEqual(snap(), start);
 
-    g.element('#undo').click();
+    g.tap('ShiftLeft');
+    assert.equal(snap().state.hold, start.state.active.type);
+    assert.equal(
+      g.element('#h').getAttribute('aria-label'),
+      'Held piece: ' + start.state.active.type,
+    );
+    assert.equal(g.element('#undo').disabled, false);
+    g.click('#undo');
+    assert.deepEqual(snap(), start);
+    for (const action of start.advice.actions)
+      g.click('[data-action="' + action + '"]');
+    assert.equal(snap().locks, 1);
     assert.equal(snap().broken, false);
-    assert.equal(g.element('#play-advice').disabled, false);
-    for (let i = 0; i < 39; i++) g.element('#play-advice').click();
-    assert.equal(snap().triples, 4);
-    assert.equal(snap().advice.actions[0], 'HOLD');
-    g.element('[data-action="HOLD"]').click();
-    assert.equal(snap().state.hold, 'J');
-    assert.ok(!snap().advice.actions.includes('HOLD'));
-    g.element('#play-advice').click();
-    assert.equal(snap().locks, 40);
-    g.element('#undo').click();
-    assert.equal(snap().locks, 39);
-    assert.equal(snap().state.hold, null);
-    assert.equal(snap().advice.actions[0], 'HOLD');
-    for (let i = 39; i < C.stepCount; i++) g.element('#play-advice').click();
-    assert.equal(snap().locks, C.stepCount);
-    assert.equal(snap().lines, 24);
-    assert.equal(snap().triples, 8);
-    assert.match(g.element('#status').textContent, /Drill complete/);
+    assert.equal(g.element('#pieces').textContent, '1');
+    g.tap('KeyT');
+    assert.deepEqual(snap(), start);
+
+    g.click('[data-action="HD"]');
+    assert.equal(snap().broken, true);
+    assert.equal(snap().advice.kind, 'abstain');
+    assert.match(
+      g.element('#status').textContent,
+      /outside the supported tower shapes/,
+    );
+    assert.equal(g.element('#tst-target').children.length, 0);
     assert.equal(g.element('#play-advice').disabled, true);
     assert.equal(g.element('[data-action="HD"]').disabled, false);
-    g.element('#new').click();
-    assert.equal(snap().locks, 0);
-    assert.ok(snap().state.board.every((row) => row === '..........'));
-    assert.equal(g.element('#play-advice').disabled, false);
+    g.click('#undo');
+    assert.deepEqual(snap(), start);
   }));
+
+test('New game deals the next random bag from empty and Restart keeps that deal', () =>
+  page((g) => {
+    const snap = () => g.window.InfiniteTst.snapshot();
+    const checkDeal = (seed) => {
+      const { state, locks, lines, triples, broken, advice } = snap();
+      assert.equal(snap().seed, seed);
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(state)),
+        S.initial(S.generator(seed)),
+      );
+      assert.deepEqual([locks, lines, triples, broken], [0, 0, 0, false]);
+      assert.equal(advice.kind, 'supported');
+      assert.equal(g.element('#pieces').textContent, '0');
+      assert.equal(g.element('#lines').textContent, '0');
+      assert.equal(g.element('#undo').disabled, true);
+    };
+    checkDeal(seeds[0]);
+    g.click('#play-advice');
+    const afterOne = snap();
+    g.tap('KeyR');
+    checkDeal(seeds[0]);
+    g.click('#play-advice');
+    assert.deepEqual(snap(), afterOne);
+    g.click('#random');
+    assert.equal(g.window.document.activeElement, g.element('#b'));
+    checkDeal(seeds[1]);
+    g.click('#play-advice');
+    const afterNew = snap();
+    g.click('#new');
+    assert.equal(g.window.document.activeElement, g.element('#b'));
+    checkDeal(seeds[1]);
+    g.click('#play-advice');
+    assert.deepEqual(snap(), afterNew);
+  }));
+
+test('Infinite TST shows and uses custom keys, then allows Undo after topping out manually', () => {
+  const config = DEFAULT_CONFIG.with(4, 'KeyV').with(9, 'KeyU');
+  return withPage(
+    'infinite-tst.html',
+    {
+      storage: settings({ config: JSON.stringify(config) }),
+      randomWords: [seeds[0]],
+    },
+    (g) => {
+      const snap = () => g.window.InfiniteTst.snapshot();
+      const start = snap();
+      assert.match(g.element('#controls').textContent, /V Hold/);
+      assert.match(g.element('#controls').textContent, /U Undo/);
+      g.tap('KeyV');
+      assert.equal(snap().state.hold, start.state.active.type);
+      g.tap('KeyU');
+      assert.deepEqual(snap(), start);
+      let before;
+      for (let i = 0; i < 40 && !snap().state.topOut; i++) {
+        before = snap();
+        g.tap('Space');
+      }
+      assert.ok(snap().state.topOut);
+      assert.match(g.element('#status').textContent, /Game over/);
+      assert.equal(g.element('#play-advice').disabled, true);
+      assert.equal(g.element('[data-action="HD"]').disabled, true);
+      g.click('#undo');
+      assert.deepEqual(snap(), before);
+      assert.equal(g.element('[data-action="HD"]').disabled, false);
+      g.click('#new');
+      assert.deepEqual(snap(), start);
+    },
+  );
+});

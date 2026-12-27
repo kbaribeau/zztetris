@@ -129,61 +129,52 @@ test('From empty, full Triples are native, with right-side mass conserved across
   assert(supplyTs > 0);
 });
 
-const page = (f) => withPage('infinite-tst.html', { storage: settings() }, f);
-test('Infinite TST page keeps manual Hold on target, allows undo, repeats bags and restores the drill', () =>
-  page((g) => {
-    const snap = () => g.window.InfiniteTst.snapshot(),
-      begin = () => g.click('#random');
-    g.element('#seed').value = '4294967296';
-    begin();
-    assert.equal(snap().seed, null);
-    assert(!g.element('#seed-error').hidden);
-    const seed = fixed.seeds.at(-1);
-    g.element('#seed').value = String(seed);
-    begin();
-    assert(g.element('#seed-error').hidden);
-    assert.equal(snap().seed, seed);
-    const start = JSON.stringify(snap());
-    assert(g.element('#session-note').textContent.includes(String(seed)));
-    assert(!g.element('#play-advice').disabled);
-    g.click('#coach-toggle');
-    assert.equal(snap().advice, null);
-    g.click('#coach-toggle');
-    const first = snap().advice;
-    first.actions.length = 0;
-    assert(snap().advice.actions.length > 0);
-    g.click('[data-action="HD"]');
-    assert(snap().broken);
-    assert(g.element('#play-advice').disabled);
-    g.click('#undo');
-    assert.equal(JSON.stringify(snap()), start);
-    let held = false;
-    for (let i = 0; i < fixed.maxLocks && snap().triples < 8; i++) {
-      const now = snap(),
-        a = now.advice;
-      assert.equal(a.kind, 'supported');
-      if (!held && a.actions[0] === 'HOLD') {
-        held = true;
-        g.click('[data-action="HOLD"]');
-        assert.deepEqual([...snap().advice.actions], [...a.actions].slice(1));
-        assert.equal(snap().state.queue.length, 6);
-        assert.deepEqual(snap().advice.target, a.target);
-        g.click('#play-advice');
-        const later = JSON.stringify(snap());
-        g.click('#undo');
-        assert.equal(JSON.stringify(snap()), JSON.stringify(now));
-        g.click('#play-advice');
-        assert.equal(JSON.stringify(snap()), later);
-      } else g.click('#play-advice');
-      assert.equal(snap().locks, i + 1);
-      assert.equal(snap().lines, snap().triples * 3);
-    }
-    assert(held);
-    assert.equal(snap().triples, 8);
-    assert.match(g.element('#milestone').textContent, /headroom/);
-    g.click('#new');
-    assert.equal(JSON.stringify(snap()), start);
-    g.click('#drill');
-    assert.equal(snap().seed, null);
-    assert.match(g.element('#status').textContent, /Build the first tower/);
-  }));
+test('Random TST page plays eight full Triples, preserves manual Hold targets and undoes locks', () =>
+  withPage(
+    'infinite-tst.html',
+    { storage: settings(), randomWords: [fixed.seeds.at(-1)] },
+    (g) => {
+      const snap = () => g.window.InfiniteTst.snapshot();
+      assert.equal(snap().seed, fixed.seeds.at(-1));
+      const start = JSON.stringify(snap());
+      assert(!g.element('#play-advice').disabled);
+      g.click('#coach-toggle');
+      assert.equal(snap().advice, null);
+      g.click('#coach-toggle');
+      const first = snap().advice;
+      first.actions.length = 0;
+      assert(snap().advice.actions.length > 0);
+      g.click('[data-action="HD"]');
+      assert(snap().broken);
+      assert(g.element('#play-advice').disabled);
+      g.click('#undo');
+      assert.equal(JSON.stringify(snap()), start);
+      let held = false;
+      for (let i = 0; i < fixed.maxLocks && snap().triples < 8; i++) {
+        const now = snap(),
+          a = now.advice;
+        assert.equal(a.kind, 'supported');
+        if (!held && a.actions[0] === 'HOLD') {
+          held = true;
+          g.click('[data-action="HOLD"]');
+          assert.deepEqual([...snap().advice.actions], [...a.actions].slice(1));
+          assert.equal(snap().state.queue.length, 6);
+          assert.deepEqual(snap().advice.target, a.target);
+          g.click('#play-advice');
+          const later = JSON.stringify(snap());
+          g.click('#undo');
+          assert.equal(JSON.stringify(snap()), JSON.stringify(now));
+          g.click('#play-advice');
+          assert.equal(JSON.stringify(snap()), later);
+        } else g.click('#play-advice');
+        assert.equal(snap().locks, i + 1);
+        assert.equal(snap().lines, snap().triples * 3);
+      }
+      assert(held);
+      assert.equal(snap().triples, 8);
+      assert.match(g.element('#milestone').textContent, /headroom/);
+      g.click('#new');
+      assert.equal(JSON.stringify(snap()), start);
+      assert.equal(g.element('#undo').disabled, true);
+    },
+  ));
