@@ -46,14 +46,3 @@ body {
 .app-nav [aria-current='page'] {
   border-bottom-color: #ffc85b;
 }
-/* Flow layout reserves space below a wrapping menu instead of overlaying the
-   fixed game. Keep board pixels unscaled so pointer editing stays accurate. */
-.game-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-}
-.game-workspace {
-  display: flex;
-  width: max-content;
-  margin: max(24px, calc((100vh - 640px) / 2)) auto 24px;
-}

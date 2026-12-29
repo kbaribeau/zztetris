@@ -1,7 +1,9 @@
+<!doctype html>
 <meta charset="UTF-8" />
+<title>ZZTetris · Game Settings</title>
+<link rel="icon" href="assets/pieceSprite/z.png" />
 <link rel="stylesheet" href="styles/navigation.css" />
 <script defer src="navigation.js"></script>
-<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
 <script src="st-binding.js"></script>
 <script src="training-settings.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -46,8 +48,15 @@
     background-color: rgb(37, 83, 153);
     cursor: pointer;
   }
+  main {
+    width: min(680px, 100% - 24px);
+    margin: 24px auto;
+    font-size: 30px;
+  }
   table {
-    max-width: 680px;
+    font-size: clamp(18px, 5vw, 24px);
+    width: 100%;
+    overflow-wrap: anywhere;
   }
   input[type='number'] {
     box-sizing: border-box;
@@ -63,15 +72,12 @@
 
 <body style="background-color: #333; color: #eee">
   <nav class="app-nav" aria-label="Main navigation"></nav>
-  <div
-    style="
-      font-size: 30px;
-      width: max-content;
-      max-width: 100%;
-      margin: 24px auto;
-    "
-  >
-    <table style="font-size: 24px">
+  <main>
+    <p style="font: 16px/1.5 sans-serif; margin: 0 12px 16px">
+      Select a key to change it. Settings save immediately.<br />
+      Reload open labs to use new movement keys and handling.
+    </p>
+    <table>
       <th>Controls</th>
       <th>Key</th>
       <tr>
@@ -243,7 +249,7 @@
     >
       Reset to Defaults
     </button>
-  </div>
+  </main>
 </body>
 
 <script>
@@ -274,7 +280,8 @@
     for (let i = 0; i < 11; i++) {
       var c = ctrls[i];
       ctrlDat[i] = c;
-      $(`#${i + 1}`).html(c.length == 1 ? c.toUpperCase() : c);
+      document.getElementById(i + 1).textContent =
+        c.length === 1 ? c.toUpperCase() : c;
     }
     ['das', 'arr', 'sdr', 'cellpx', 'audiolevel'].map((id, idx) => {
       var ipt = document.getElementById(id);

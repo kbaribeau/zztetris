@@ -1,8 +1,10 @@
-# Infinite TST Lab
+# TST Tower Lab
 
-Choose **Infinite TST Lab** in the main navigation. For local practice, serve
+Choose **TST Tower Lab** in the main navigation. For local practice, serve
 the checkout with `python3 -m http.server 8000` and open
-`http://localhost:8000/infinite-tst.html`.
+`http://localhost:8000/tst-tower-lab.html`.
+
+Bookmarks to `infinite-tst.html` open the same page and keep the query and fragment.
 
 ## Random practice
 

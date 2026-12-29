@@ -422,7 +422,7 @@ test('st-sources/ui: interrupted worker failures remove retained references and 
     );
   }));
 
-test('st-sources/help: current unlimited HOLD practice is distinct from legacy v1 replay and ordinary practice', () =>
+test('st-sources/help: current unlimited HOLD practice is distinct from legacy v1 replay and external Fumen review', () =>
   withPage('st-lab.html', {}, (g) => {
     const current = g
         .element('#st-rules-note')
@@ -446,16 +446,16 @@ test('st-sources/help: current unlimited HOLD practice is distinct from legacy v
       legacy,
       /Importing a v1 snapshot.*migrates it to unlimited-hold st-zero-v2/,
     );
-    const ordinary = g.element('#st-ordinary-practice-note');
-    assert.equal(
-      ordinary.querySelector('a').getAttribute('href'),
-      'index.html',
-    );
+    const review = g.element('#st-review-note');
+    const link = review.querySelector('a');
+    assert.equal(link.href, 'https://fumen.sixwi.de/');
+    assert.equal(link.target, '_blank');
+    assert.ok(link.relList.contains('noopener'));
     assert.match(
-      ordinary.textContent.replace(/\s+/g, ' ').trim(),
-      /Those modes are unchanged\./,
+      review.textContent.replace(/\s+/g, ' '),
+      /import its ST Lab link or JSON snapshot/,
     );
-    assert.doesNotMatch(ordinary.textContent, /unlimited-hold rules are not/);
+    assert.equal(g.window.document.querySelector('a[href="index.html"]'), null);
     const snapshot = F.get('empty-hold').observation;
     g.dropStJSON(JSON.stringify(snapshot));
     assert.equal(g.snapshot().rules, 'st-zero-v2');

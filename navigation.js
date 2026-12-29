@@ -5,19 +5,14 @@
   // Keep Space/button activation and focused-link keys out of gameplay handlers.
   // Keyup still bubbles so releasing a previously held movement clears it.
   nav.addEventListener('keydown', (event) => event.stopPropagation());
-  const page = location.pathname.split('/').pop() || 'index.html';
+  const page = location.pathname.split('/').pop();
   const inSettings = page === 'controls.html';
   const entries = [
-    ['About', 'https://github.com/swng/zztetris#readme'],
-    ['Game Settings', null],
-    ['practice', 'index.html'],
-    ['cheese', 'cheese.html'],
-    ['4w', '4w.html'],
-    ['grav', 'grav.html'],
-    ['pc', 'pc.html'],
-    ['ST lab', 'st-lab.html'],
+    ['ST Lab', 'st-lab.html'],
     ['6–3 Lab', 'six-three.html'],
-    ['Infinite TST Lab', 'infinite-tst.html'],
+    ['TST Tower Lab', 'tst-tower-lab.html'],
+    ['Game Settings', null],
+    ['About', 'https://github.com/kbaribeau/zztetris#readme'],
   ];
   for (const [label, href] of entries) {
     const entry = document.createElement(href ? 'a' : 'button');
@@ -34,7 +29,7 @@
       if (inSettings) entry.setAttribute('aria-current', 'page');
       entry.addEventListener('click', () => {
         if (inSettings) document.getElementById('das').focus();
-        else window.ctrlsPopup(); // preserve engine save/reload and Training behavior
+        else window.ctrlsPopup();
       });
     }
     nav.append(entry);

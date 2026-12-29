@@ -1,12 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { ENGINE } = require('./support/pages.cjs');
 const { withPage } = require('./support/page.cjs');
 const { seed, steps, act } = require('./support/st-natural.cjs');
 const { heap } = require('./support/st-driver.cjs');
 const { pad } = require('./support/st-fixtures.cjs');
 
 test('st-natural/empty-board normal generation: eleven legal locks and hold retain the observed manual quad', () =>
-  withPage('index.html', { seed }, (g) => {
+  withPage(ENGINE, { seed }, (g) => {
     assert.ok(heap(g).every((row) => row === '..........'));
     assert.equal(g.window.holdP, '');
     assert.equal(g.window.histPos, 0);

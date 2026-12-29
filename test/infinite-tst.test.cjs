@@ -94,14 +94,16 @@ test('Infinite TST: abstains off-route and rejects mismatched outcomes', () => {
 });
 const page = (check) =>
   withPage(
-    'infinite-tst.html',
+    'tst-tower-lab.html',
     { storage: settings(), randomWords: seeds.slice(0, 2) },
     check,
   );
 
-test('Infinite TST opens directly in random practice with the play controls after the field', () =>
+test('TST Tower Lab opens directly in random practice with the play controls after the field', () =>
   page((g) => {
     const { document, Node } = g.window;
+    assert.equal(document.title, 'ZZTetris · TST Tower Lab');
+    assert.equal(g.element('h1').textContent, 'TST Tower Lab');
     const snap = () => g.window.InfiniteTst.snapshot();
     assert.equal(
       document.querySelector(
@@ -224,10 +226,10 @@ test('New game deals the next random bag from empty and Restart keeps that deal'
     assert.deepEqual(snap(), afterNew);
   }));
 
-test('Infinite TST shows and uses custom keys, then allows Undo after topping out manually', () => {
+test('TST Tower Lab shows and uses custom keys, then allows Undo after topping out manually', () => {
   const config = DEFAULT_CONFIG.with(4, 'KeyV').with(9, 'KeyU');
   return withPage(
-    'infinite-tst.html',
+    'tst-tower-lab.html',
     {
       storage: settings({ config: JSON.stringify(config) }),
       randomWords: [seeds[0]],

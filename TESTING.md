@@ -68,7 +68,7 @@ ZZTETRIS_TEST_RESULTS_DIR=/path/to/retained-results npm test
 Never pipe a test command into `tee` without preserving its exit status. To reproduce one case while debugging (without the revision-bound wrapper):
 
 ```sh
-node --test --test-name-pattern='gameplay/index.html/collision' test/gameplay.test.cjs
+node --test --test-name-pattern='gameplay/base-engine/collision' test/gameplay.test.cjs
 ```
 
 The ordinary unfiltered `npm test` remains the delivery command. Default seed **123** and the natural ST replay's seed **29** are recorded in each manifest; the replay's case entry records 29 rather than the default. Two successful runs should agree on case ids, outcomes, counts and seeds; elapsed durations and run ids naturally differ. `host/isolation` additionally compares actual game state across two same-seed fresh realms.
@@ -106,20 +106,22 @@ weakening assertions.
 
 Before product initialization, the host installs:
 
-- The actual locally pinned **jQuery 3.6.0**, matching the pages' CDN version.
+- The locally pinned **jQuery 3.6.0** for the shared base engine fixture. The labs and Game Settings use local scripts.
 - A fake timeout/interval/animation-frame clock. The real `render()` still runs because it also performs horizontal input processing. Replacing it with a no-op would hide game behavior.
-- A seeded, bounded random stream. Normal gameplay does not use `tetrio.js`'s separate seeded queue generator. A constant random stub can hang cheese's different-hole loop.
+- A seeded, bounded random stream. Tests can also supply a finite sequence of unsigned words for seven-bag draws.
 - A Blob/object-URL/anchor download adapter captures emitted JSON bytes, MIME type and filename for the real export handler. It does not save files or prove browser download UI behavior.
 - Per-realm jsdom Storage. A modeled reload/navigation copies keys into a **fresh** same-origin realm; it is not real disk persistence, a browser reload, or a cross-tab storage event.
 - Explicit non-rendering canvas, sprite and audio adapters. Sprite/audio paths must be allowlisted and exist locally. Sprites complete in order by default; `autoLoadImages: false` lets startup tests deliver the actual onload handlers in a controlled order (see [Sprite readiness regression](#sprite-readiness-regression)). Canvas requests are not pixel assertions.
 
-Every resource request is resolved against an explicit local allowlist. The known animate.css CDN stylesheet is deliberately replaced with empty CSS because animation styling is outside these tests. Unknown URLs receive a denial and fail the case; they never fall through to the network. Explicit fetch/XHR/WebSocket/beacon calls are forbidden too (including synchronous XHR, which otherwise bypasses jsdom's request interceptors). Stylesheets are parsed, not laid out; fonts/icons are not rendered.
+Every resource request is resolved against an explicit local allowlist. Unknown URLs receive a denial and fail the case; they never fall through to the network. Explicit fetch/XHR/WebSocket/beacon calls are forbidden too (including synchronous XHR, which otherwise bypasses jsdom's request interceptors). Stylesheets are parsed, not laid out; fonts/icons are not rendered.
 
 Unexpected host methods, resource errors, console errors and unhandled window errors fail the test. The only expected jsdom limitation accepted during a test is the navigation diagnostic emitted by the **real** controls Reset `onclick` calling `location.reload()`. The test requires that diagnostic exactly once, checks the storage deletions, then models reload with a new page. It does not swallow navigation failures elsewhere. Realm timers and windows are disposed in `finally`, including when assertions fail. Only trusted repository content should be run: jsdom is not a security sandbox.
 
 ### Fixtures and maintenance
 
-`test/support/pages.cjs` explicitly lists the ten normal game pages and the separate ST lab page with their engines/modes/cadences. The lab has dedicated startup/settings tests because it uses a separate pure zero-gravity rules/controller pair rather than a legacy engine. Add a page deliberately, with a startup and settings case; do not treat practice as a proxy for the other engines.
+`test/support/pages.cjs` lists the three playable labs. Each uses the shared rules with its own controller. The menu tests also boot Game Settings and check the home redirect separately. Add new screens deliberately, with startup, menu and settings checks.
+
+The `base-engine` fixture in `test/support/page.cjs` provides just the DOM required to start the retained shared engine. It loads the real scripts, including `base.js` and `zztetris.js`. It has no shipped HTML route. This keeps keyboard, preview, loader, history and natural-generation coverage independent of the labs.
 
 Shared gameplay cases arrange an independent empty 40×10 board and a fixed queue, using the existing `newPiece()` setup function. They then drive the real keyboard handlers. The collision fixture adds one heap cell at column 6, row 18; the spawning O cannot move right into it. The hard-drop oracle is two literal `....OO....` bottom rows, not the production landing algorithm recomputed in test code. Mode-specific initial boards are checked separately.
 
@@ -131,26 +133,14 @@ When changing tests:
 2. Use reviewed literal fixtures or simple independent invariants. Do not copy collision, rotation or scoring algorithms into an oracle.
 3. Keep stable, descriptive case ids. Record any intentional behavior change rather than updating expected values just to make failures disappear.
 4. Update dependencies and the lockfile deliberately; recheck loader/inline handlers and host isolation after jsdom/fake-timer upgrades. jsdom 30 uses request interceptors, not the older ResourceLoader interface.
-5. Check test sensitivity in a disposable checkout: for example, disable the left move in `base.js` and confirm the named practice collision case fails. Restore it and confirm green. Never ship the fault or change real game code just to satisfy a test.
+5. Check test sensitivity in a disposable checkout: for example, disable the left move in `base.js` and confirm the named base-engine collision case fails. Restore it and confirm green. Never ship the fault or change real game code just to satisfy a test.
 
-## Initial behavioral coverage
+## Shared behavioral coverage
 
-The initial baseline has **58 named tests**, not a measured statement/branch coverage percentage.
-
-| Cases                 | Meaningful checks                                                                                                                                                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `boot/*` (11)         | All ten game pages plus controls load real scripts; active board/piece; 4w walls and 3/4/5/6 residue counts; 3w upper/lower well; cheese ten rows with one hole and differing adjacent columns.                               |
-| `settings/*` (30)     | Absent/true/false gravity on every game page; actual checkbox change persists; config/version preserved; custom DAS/ARR/SDR/cell size/audio restored; next tick and runtime toggle; 4 ms grav vs 700 ms other modes.          |
-| `persistence/*` (2)   | A real preference toggle, modeled same-page reload and mode navigation across all ten pages, both enabled and disabled, preserving custom config.                                                                             |
-| `controls/*` (2)      | Actual key/input handlers save a binding and five numeric settings; all three engines consume them and honor the new key/audio volume. Actual inline Reset preserves gravity/unrelated storage; fresh pages restore defaults. |
-| `gameplay/*` (6)      | Each of three engines: heap/wall collision and known ghost landing; hold/repeat suppression/unlimited swap; hard drop; semantic undo and redo after two locks.                                                                |
-| `timing/*` (3)        | Each engine: frame-driven first movement; custom DAS=185 and ARR=31 deadlines; release cancels repeating; custom SDR=17 and release.                                                                                          |
-| `mode/cancelling` (1) | CancelStreak 19 vs 20 produces the base seven-piece bag vs one extra O.                                                                                                                                                       |
-| `host/*` (3)          | Fresh realm/prototype/storage/clock/seed isolation; unknown resources denied; explicit network and unhandled event errors surfaced.                                                                                           |
-
-The bag-boundary extension adds **20 `preview/*` cases** to that initial 58-case baseline. They inspect the actual preview canvas draw requests from all ten game pages: six sprite slots, 2px white outgoing-piece corner positions (including top/bottom edges and multiple custom segments), no invented separator, unknown piece slots, hold/spawn/reset/reshuffle/mirror/undo/redo transitions, queue editing, TETRIO import redraw, PC partial/special presets, and cancellation's augmented batch length. These draw-call assertions are not proof of painted pixels. A short real-browser check should inspect contrast, clipping, alignment and the preview at a narrow viewport whenever the preview renderer or sprites change.
-
-Future work, **not covered by this baseline**: kick tables/rotation edge cases, line-clear/combo/B2B/T-spin/perfect-clear fixtures, full opposite-key and zero-rate input matrix, touch handlers, history branching/cap/counters, mode row-refill and garbage-replenishment transitions, higher cancellation thresholds, remaining PC digit presets, shuffle properties, broader text/image import/export, drawing and host failure paths.
+- `host/*` checks fresh realms, storage, clocks, seeded state, resource denials and error reporting.
+- `boot/*`, `settings/*` and `persistence/*` check startup, engine gravity and compatibility of saved settings across lab visits. `controls/*` edits bindings and handling through Game Settings and checks that all three labs honor the new movement key.
+- `gameplay/*` and `timing/*` exercise collision, landing, repeated Hold, history, frame-driven movement, DAS, ARR, SDR and key release in the shared base engine.
+- `preview/*` checks the six visible slots, explicit segment boundaries, holds, history and redraws in that engine. `st-lab.test.cjs` checks boundaries from observations in ST Lab.
 
 Statement coverage means lines executed; branch coverage means alternatives executed. Neither measures assertion quality, every board state, or browser fidelity. No percentage gate is configured.
 
@@ -177,7 +167,7 @@ The old advisor and its implementation-specific gates remain removed. New pure s
 
 `st-pattern-state.test.cjs` covers trusted version 2 current notch imports without provenance, malformed shapes, obsolete-tape rejection, actual TSD/quad translation, newly established caps, sticky broken state, independent Undo snapshots, and 1,000 actual O-only manual locks with fixed-size facts. The O-only case is a lifecycle/storage test, not a supported ST or seven-bag strategy. Actual-page session import/export/Undo and the production Worker verify the transport boundary. `st-access-history.test.cjs` and `st-left-scoring-foundation.test.cjs` retain explicit obsolete-tape rejection cases alongside current-state advice revalidation. Resource transport carries trusted current obligations; historical resource/session replay imports are no longer supported. See [the retirement inventory](test/LEGACY-RETIREMENT.md) for removed historical-only coverage.
 
-`st-lab.test.cjs` covers real page scripts with deterministic Worker protocol stubs, plus worker entry code, cancellation/revision races, withheld invalid witnesses, stable targets during exact execution, imports, hidden-future exclusion, hold/reset/manual play, and settings/input guards. This is not a real browser Worker/pixel test. The natural legacy replay now runs on ordinary practice, where its unlimited-hold contract belongs.
+`st-lab.test.cjs` covers real page scripts with deterministic Worker protocol stubs, plus worker entry code, cancellation/revision races, withheld invalid witnesses, stable targets during exact execution, imports, hidden-future exclusion, hold/reset/manual play, and settings/input guards. This is not a real browser Worker/pixel test. The natural replay still runs on the original shared engine in the test host.
 
 `st-line-counter.test.cjs` covers actual clear-event accumulation (single through quad and TSD), Undo, restart/random reset, mode/position/session-import baselines, rejected imports, non-clears and terminal actions through the real page controller. It also checks the shared attached board-footer/live-region structure and accessible label, plus 1,234 actual cleared rows from a synthetic O-only fixture (not seven-bag history), grouped formatting and Undo after history pruning. `st-piece-counter.test.cjs` checks the persistent locked-piece total independently of draws/HOLD, prefilled heaps, clears and terminal no-ops; both visible/accessible baselines; import/export, resets, Undo/branching, unchanged badges/advice hiding, and 10,005 actual locks with grouped large-number display and bounded Undo. Real desktop/narrow screenshots must supplement these DOM assertions for footer alignment, large-count wrapping, unchanged board/target geometry and the above-field badges.
 
@@ -189,39 +179,29 @@ See [ST-LAB.md](ST-LAB.md), [corpus provenance](docs/st-fixture-corpus.md) and [
 
 ## Training display settings coverage
 
-`test/training-settings.test.cjs` exercises normal pages and lab preference synchronization, while `st-lab.test.cjs` tests the lab’s observed-bag boundary rendering; together they cover all eleven game pages, the three engine copies and the real controls page. It covers missing/on/off preferences, grouped labels and descriptions, immediate marker redraw including the outgoing top cue and short custom segments, unchanged sprites/board/queue/hold/ghost/history, modeled reload, settings preservation, popup close without restart, enabled/disabled gameplay parity, guide setting/hotkey/button synchronization, restart/fresh recognition honoring the saved choice, normal-mode isolation and explicit Reset. The existing `preview/*` cases explicitly enable markers so default-off cannot weaken their geometry, import or special-segment assertions.
-
-The harness manually delivers cross-window StorageEvents after copying values because jsdom realms do not share a browser storage area. This is behavioral script coverage, not proof of real popup event propagation, layout or painted canvas pixels. For settings changes, supplement it with a real browser popup, narrow Training layout, keyboard activation, on/off marker pixels and amber/gray separation. The separate image-startup cases below test out-of-order readiness; the settings cases retain ordinary in-order image completion.
+`test/training-settings.test.cjs` exercises the Game Settings controls, preference defaults, persistence, display-only redraws and ST guide key/button synchronization. The harness copies storage and dispatches StorageEvents between jsdom realms. Check the actual popup in a browser for cross-window updates and painted guide visibility.
 
 ## Sprite readiness regression
 
-`test/image-startup.test.cjs` adds six cases: normal and last-listed-first completion on the actual practice, 3w and cancelling pages, covering all three loader copies. A literal initial queue keeps Z in NEXT. With Z still pending, completing the last-listed image and advancing 1,000 ms must not enter the game, initialize history, draw NEXT or schedule a board frame. Completing Z then allows exactly one real startup after the existing 250 ms delay, with initialized history, six valid sprite draw arguments and a running board-frame loop. Observers forward to the real game entry and frame scheduler; they do not substitute game behavior.
-
-The new out-of-order cases reproduce the prior defect: on the unmodified base, all three throw `Drawing an unloaded image` through the preview/startup path. An in-order pass alone would not detect this race. For browser validation, serve byte-intact base/repaired snapshots while delaying the same needed sprite response beyond the last-listed sprite's completion; compare actual board/NEXT pixels and console errors with matched Training preferences. Injected delays are not normal-use failure-frequency evidence. See [README.md](./README.md) for user-facing startup behavior and failed-image limits.
+`test/image-startup.test.cjs` delivers sprites in both normal and reversed order to the shared base engine. A known queue leaves Z visible in NEXT. History, preview and animation must wait for every sprite, then start exactly once.
 
 ## Shared navigation coverage
 
-`navigation.js` and `styles/navigation.css` supply the same menu to all twelve shipped HTML screens, including standalone/popup settings. `test/navigation.test.cjs` boots those actual pages and checks the complete ordered menu, labels, resolved destinations, current-page marker, focusability, settings activation, focused-navigation input isolation and unchanged game state. PC-specific regressions send Digit1 with its legacy key code through focused menu entries, asserting unchanged board, queue and full history, then verify ordinary preset activation outside the menu and held-movement release on the menu. A directory inventory assertion catches newly shipped HTML screens that are missing from the behavioral matrix. The existing automatic test-file discovery includes this suite exactly once.
+`test/navigation.test.cjs` checks the shipped HTML inventory and executes the actual home redirect against both `/` and `/zztetris/`. It verifies relative navigation with search and fragment, the fallback link, the labs, standalone settings, About, one current entry and isolation of focused menu keys. Held movement must stop on release over the menu. The settings popup checks include saved changes, native link activation, modified clicks and Save & Close.
 
-Normal link clicks are observed at jsdom's navigation boundary; each destination boots separately in the same matrix. Popup mode links must reach that same boundary without cancellation, opener redirection or window closure. Tests also exercise actual controls edits, immediate persistence, settings consumption by a fresh destination page, Save & Close, and Ctrl/Meta/Shift/Alt/middle-click behavior. These are runtime DOM/handler tests, not source-regex tests, simulated browser traversal or rendered-layout proof.
-
-For browser acceptance, check Cheese, 4W, ST lab and settings at desktop and a verified narrow viewport: menu wrapping/focus, actual Tab/Enter/Space, all six mode destinations, About's new tab, and no overlap with mode controls. Exercise display-only popup edits (no restart), legacy handling edits (reload after close), reopened settings, mode selection from the popup (navigate that window, keep the opener and popup open), native modified clicks, and standalone settings navigation. The normal gameplay workspace keeps its fixed-size horizontal layout and scrolls below the wrapping menu; this change does not promise responsive gameplay. Chrome's minimum window width can exceed a requested resize; record `innerWidth` and use explicit viewport emulation before diagnosing app overflow. Three-wide/cancelling first-run welcome alerts are separate from navigation readiness and must be accepted before probing those pages. Use the [results retention](#results-and-failures) guidance for before-fix failures and clean-commit results.
-
-Evidence from the original navigation head `f25299378c0a6e124c12cb9806ec9770a900a4ac` is historical: it predates removal of popup interception and the gameplay-specific breakpoint. Retain those records, but do not use them to validate the corrected revision; record fresh focused menu/popup/narrow results with their revision and dirty state.
+For desktop and narrow browser checks, serve the site at both paths. Open the home page and direct ST link, then visit each lab and the standalone settings page. Inspect wrapping, focus and controls. Change a key and the guide display in the popup, check the open lab, reload and verify the new binding. Export and reimport a snapshot and session and check Restart. Record the actual viewport, URL, scenario and clean revision with screenshots.
 
 ## Short, change-triggered browser smoke
 
 Do not manually replay all rules/persistence permutations after a local suite pass. Browser evidence remains for host behavior that emulation cannot establish:
 
-| Change                                 | Small residual check                                                                                                                                                                                           |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTML/CSS/canvas/sprites/deployed paths | Open an affected page under the deployed path; inspect board, ghost, hold/next, notifications and missing assets. Include narrow layout when styling changes.                                                  |
-| Keyboard/touch/timer adapters          | Real key hold/release and opposite-key interaction; focus/scroll behavior; touch start/end on a real touch device if touched by the change. Browser timer clamping/throttling is not virtual-clock behavior.   |
-| Settings or popup wiring               | Edit a binding/timing, close the popup, reload and switch a mode in an actual browser profile.                                                                                                                 |
-| Audio, clipboard, drawing/image import | Check audible output/autoplay, permission behavior, pixel-to-cell geometry or image decoding only for the affected path.                                                                                       |
-| Script URLs/load strategy              | Verify actual CDN/asset loading and startup, including the delayed-image comparison above when readiness changes. Controlled fake image completion does not prove browser painting or actual network behavior. |
-
-Sprite-readiness changes require the delayed-image browser comparison above in addition to local tests. The remaining checklist is supplemental risk-based evidence, not a request for GitHub CI.
+| Change                                 | Small residual check                                                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTML/CSS/canvas/sprites/deployed paths | Open an affected page under the deployed path; inspect board, ghost, hold/next, notifications and missing assets. Include narrow layout when styling changes.                                                |
+| Keyboard/touch/timer adapters          | Real key hold/release and opposite-key interaction; focus/scroll behavior; touch start/end on a real touch device if touched by the change. Browser timer clamping/throttling is not virtual-clock behavior. |
+| Settings or popup wiring               | Edit a binding/timing, close the popup, reload and switch a mode in an actual browser profile.                                                                                                               |
+| Audio, clipboard, drawing/image import | Check audible output/autoplay, permission behavior, pixel-to-cell geometry or image decoding only for the affected path.                                                                                     |
+| Script URLs/load strategy              | Verify local asset loading and startup, including the ST Worker. Check the browser for missing or blocked requests.                                                                                          |
 
 ## No-mistakes validation
 

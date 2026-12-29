@@ -131,7 +131,7 @@ test('From empty, full Triples are native, with right-side mass conserved across
 
 test('Random TST page plays eight full Triples, preserves manual Hold targets and undoes locks', () =>
   withPage(
-    'infinite-tst.html',
+    'tst-tower-lab.html',
     { storage: settings(), randomWords: [fixed.seeds.at(-1)] },
     (g) => {
       const snap = () => g.window.InfiniteTst.snapshot();

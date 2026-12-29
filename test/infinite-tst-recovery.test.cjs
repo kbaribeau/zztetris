@@ -10,7 +10,7 @@ const { settings } = require('./support/pages.cjs');
 
 function page(index, check) {
   return withPage(
-    'infinite-tst.html',
+    'tst-tower-lab.html',
     {
       storage: settings(),
       randomWords: [seeds[index], seeds[1]],

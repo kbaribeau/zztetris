@@ -2,22 +2,55 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
 const { ALL_PAGES, settings } = require('./support/pages.cjs');
 const { withPage } = require('./support/page.cjs');
 
+const oldTower = 'infinite-tst.html';
 const pages = [...ALL_PAGES.map((p) => p.page), 'controls.html'];
 const expected = [
-  ['About', 'https://github.com/swng/zztetris#readme'],
-  ['Game Settings', null],
-  ['practice', 'index.html'],
-  ['cheese', 'cheese.html'],
-  ['4w', '4w.html'],
-  ['grav', 'grav.html'],
-  ['pc', 'pc.html'],
-  ['ST lab', 'st-lab.html'],
+  ['ST Lab', 'st-lab.html'],
   ['6–3 Lab', 'six-three.html'],
-  ['Infinite TST Lab', 'infinite-tst.html'],
+  ['TST Tower Lab', 'tst-tower-lab.html'],
+  ['Game Settings', null],
+  ['About', 'https://github.com/kbaribeau/zztetris#readme'],
 ];
+
+// jsdom does not navigate. Execute the real entry script with only the browser
+// location boundary substituted, then boot its destination in the page matrix.
+for (const root of ['/', '/zztetris/']) {
+  test(`navigation/home: ${root} opens ST Lab without losing search or hash`, () => {
+    const html = fs.readFileSync(
+      path.join(__dirname, '..', 'index.html'),
+      'utf8',
+    );
+    const dom = new JSDOM(html);
+    try {
+      const doc = dom.window.document;
+      assert.equal(doc.querySelector('a').getAttribute('href'), 'st-lab.html');
+      assert.equal(doc.scripts.length, 1);
+      for (const suffix of [
+        '',
+        'index.html?via=menu%2Bhome#st-import=Ab_C-1',
+      ]) {
+        const url = new URL(root + suffix, 'https://zztetris.test');
+        const targets = [];
+        const location = {
+          search: url.search,
+          hash: url.hash,
+          replace: (value) => targets.push(new URL(value, url).href),
+        };
+        vm.runInNewContext(doc.scripts[0].textContent, { location });
+        assert.deepEqual(targets, [
+          url.origin + root + 'st-lab.html' + url.search + url.hash,
+        ]);
+      }
+    } finally {
+      dom.window.close();
+    }
+  });
+}
 
 test('navigation/inventory: every shipped HTML screen has behavioral coverage', () => {
   assert.deepEqual(
@@ -25,13 +58,42 @@ test('navigation/inventory: every shipped HTML screen has behavioral coverage', 
       .readdirSync(path.join(__dirname, '..'))
       .filter((f) => f.endsWith('.html'))
       .sort(),
-    [...pages].sort(),
+    ['index.html', ...pages, oldTower].sort(),
   );
+});
+
+test('navigation/TST Tower Lab: old bookmarks retain the site prefix, query and fragment', () => {
+  const { JSDOM } = require('jsdom');
+  const { runInNewContext } = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, '..', oldTower), 'utf8');
+  const { window } = new JSDOM(html);
+  try {
+    const { document } = window;
+    for (const selector of ['link[rel="canonical"]', 'a'])
+      assert.equal(
+        document.querySelector(selector).getAttribute('href'),
+        'tst-tower-lab.html',
+      );
+    const script = document.querySelector('script').textContent;
+    for (const suffix of ['', '?view=a%20b&x=2#piece%2F1']) {
+      const location = new URL(
+        'https://example.org/zztetris/' + oldTower + suffix,
+      );
+      const redirects = [];
+      location.replace = (url) => redirects.push(new URL(url, location).href);
+      runInNewContext(script, { location });
+      assert.deepEqual(redirects, [
+        'https://example.org/zztetris/tst-tower-lab.html' + suffix,
+      ]);
+    }
+  } finally {
+    window.close();
+  }
 });
 
 for (const page of pages)
   test(`navigation/${page}: actual runtime menu, destinations, focus and settings activation`, () =>
-    withPage(page, { storage: settings({ gravity: 'false' }) }, (g) => {
+    withPage(page, { storage: settings(), randomWords: [123] }, (g) => {
       const nav = g.element('nav[aria-label="Main navigation"]');
       const entries = [...nav.querySelectorAll('a, button')];
       assert.deepEqual(
@@ -48,8 +110,10 @@ for (const page of pages)
         g.window.document.body,
         'one top-level section on every page',
       );
-      assert.equal(entries[0].target, '_blank');
-      assert.ok(entries[0].relList.contains('noopener'));
+      const about = g.element('nav a[href^="https:"]');
+      assert.equal(about.target, '_blank');
+      assert.ok(about.relList.contains('noopener'));
+      const settingsButton = g.element('nav button');
       for (const el of entries) {
         assert.ok(!el.disabled && el.tabIndex >= 0);
         el.focus();
@@ -73,16 +137,22 @@ for (const page of pages)
           prevented: false,
         });
       }
-      const current = nav.querySelector('[aria-current="page"]');
-      if (expected.some(([, href]) => href === page))
-        assert.equal(current?.getAttribute('href'), page);
+      const current = nav.querySelectorAll('[aria-current="page"]');
+      assert.equal(current.length, 1);
+      if (page === 'controls.html') assert.equal(current[0], settingsButton);
+      else assert.equal(current[0].getAttribute('href'), page);
+      const toggle = nav.ownerDocument.querySelector(
+        '#st-toggle,#coach-toggle',
+      );
+      const visible = toggle?.getAttribute('aria-pressed');
+      settingsButton.focus();
       const before = g.snapshot();
       for (const code of ['Space', 'ArrowLeft', 'KeyR', 'KeyA']) {
-        entries[1].dispatchEvent(
+        settingsButton.dispatchEvent(
           new g.window.KeyboardEvent('keydown', { code, bubbles: true }),
         );
         g.advance(20);
-        entries[1].dispatchEvent(
+        settingsButton.dispatchEvent(
           new g.window.KeyboardEvent('keyup', { code, bubbles: true }),
         );
       }
@@ -91,12 +161,13 @@ for (const page of pages)
         before,
         'focused navigation must not drop, move, restart or toggle the game',
       );
+      assert.equal(toggle?.getAttribute('aria-pressed'), visible);
       let opened;
       g.window.open = (...args) => {
         opened = args;
         return { closed: false };
       };
-      entries[1].click();
+      settingsButton.click();
       if (page === 'controls.html') {
         assert.equal(
           opened,
@@ -195,7 +266,7 @@ test('navigation/controls: modified and middle clicks retain native behavior in 
           },
           { once: true },
         );
-        g.element('nav a[href="cheese.html"]').dispatchEvent(
+        g.element('nav a[href="st-lab.html"]').dispatchEvent(
           new g.window.MouseEvent(type, {
             bubbles: true,
             cancelable: true,
@@ -210,71 +281,20 @@ test('navigation/controls: modified and middle clicks retain native behavior in 
     }
   }));
 
-test('navigation/pc: preset keys leave focused-menu board, queue and history unchanged', () =>
-  withPage('pc.html', { storage: settings({ gravity: 'false' }) }, (g) => {
-    g.tap('Space');
-    const state = () =>
-      JSON.parse(
-        JSON.stringify({
-          game: g.snapshot(),
-          board: g.window.board,
-          history: g.window.hist,
+for (const { page } of ALL_PAGES)
+  test(`navigation/${page}: releasing a held movement over the menu stops repeat`, () =>
+    withPage(page, { storage: settings(), randomWords: [123] }, (g) => {
+      const start = g.snapshot().active.x;
+      g.key('keydown', 'ArrowRight');
+      assert.equal(g.snapshot().active.x, start + 1);
+      const entry = g.element('nav button');
+      entry.focus();
+      entry.dispatchEvent(
+        new g.window.KeyboardEvent('keyup', {
+          code: 'ArrowRight',
+          bubbles: true,
         }),
       );
-    const before = state();
-    assert.ok(before.game.heap.some((row) => row !== '..........'));
-    assert.ok(before.game.history > 0);
-    const presetKey = (target) => {
-      for (const type of ['keydown', 'keyup'])
-        target.dispatchEvent(
-          new g.window.KeyboardEvent(type, {
-            code: 'Digit1',
-            key: '1',
-            keyCode: 49,
-            which: 49,
-            bubbles: true,
-          }),
-        );
-    };
-    for (const entry of g
-      .element('nav[aria-label="Main navigation"]')
-      .querySelectorAll('a, button')) {
-      entry.focus();
-      assert.equal(g.window.document.activeElement, entry);
-      presetKey(entry);
-      assert.deepEqual(state(), before, entry.textContent);
-    }
-    g.window.document.activeElement.blur();
-    presetKey(g.window.document);
-    const after = g.snapshot();
-    assert.deepEqual(after.heap, Array(40).fill('..........'));
-    assert.equal(after.queue.indexOf('|'), 6);
-    assert.deepEqual([after.piece, ...after.queue.slice(0, 6)].sort(), [
-      'I',
-      'J',
-      'L',
-      'O',
-      'S',
-      'T',
-      'Z',
-    ]);
-    assert.notDeepEqual(after, before.game);
-  }));
-
-test('navigation/pc: releasing held movement on the menu stops repeating', () =>
-  withPage('pc.html', { storage: settings({ gravity: 'false' }) }, (g) => {
-    const start = g.snapshot().x;
-    g.key('keydown', 'ArrowRight');
-    g.advance(6);
-    assert.equal(g.snapshot().x, start + 1);
-    const entry = g.element('nav button');
-    entry.focus();
-    entry.dispatchEvent(
-      new g.window.KeyboardEvent('keyup', {
-        code: 'ArrowRight',
-        bubbles: true,
-      }),
-    );
-    g.advance(200);
-    assert.equal(g.snapshot().x, start + 1);
-  }));
+      g.advance(250);
+      assert.equal(g.snapshot().active.x, start + 1);
+    }));

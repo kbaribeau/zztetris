@@ -3,21 +3,39 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM, VirtualConsole, requestInterceptor } = require('jsdom');
 const FakeTimers = require('@sinonjs/fake-timers');
-const { ALL_PAGES, SEED } = require('./pages.cjs');
+const { ALL_PAGES, ENGINE, SEED } = require('./pages.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const ORIGIN = 'https://zztetris.test/';
 const JQUERY =
   'https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js';
-const ANIMATE =
-  'https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css';
+// Keep the original engine lifecycle, listeners and seeded natural replay
+// exercised without publishing a game screen or copying the old editor.
+const engineHTML = `<!doctype html>
+  <script src="${JQUERY}"></script>
+  <script src="rotationSystem.js"></script>
+  <script src="training-settings.js"></script>
+  <script src="utils.js"></script>
+  <script src="tetris-fumen.js"></script>
+  <script defer src="base.js"></script>
+  <script defer src="zztetris.js"></script>
+  <body>
+    <canvas id="h" width="90" height="60"></canvas>
+    <canvas id="b"></canvas>
+    <canvas id="n" width="90" height="360"></canvas>
+    <div id="notif"></div>
+    <input id="grav" type="checkbox" checked>
+    <div id="tcc">${['un', 're', 'hd', 'h', 'dr', 'cc', 'c', 'd', 'r', 'l']
+      .map((key) => `<button id="tc-${key}"></button>`)
+      .join('')}</div>
+  </body>`;
 const files = [
   ...new Set([
     'rotationSystem.js',
-    'io.js',
+    'base.js',
     'utils.js',
     'tetris-fumen.js',
-    'tetrio.js',
+    'zztetris.js',
     ...ALL_PAGES.flatMap(({ engine, mode }) => [engine, mode]),
     'st-sl-obligations.js',
     'st-opening-obligations.js',
@@ -47,14 +65,11 @@ const files = [
     'st-obligation-admission.js',
     'st-resource-search.js',
     'st-binding.js',
-    'st-lab.js',
     'lab-player.js',
     'infinite-tst-random.js',
     'infinite-tst-simulation.js',
-    'infinite-tst.js',
     'six-three-coach.js',
     'six-three-simulation.js',
-    'st-rules.js',
     'st-bag.js',
     'st-fixtures.js',
     'st-access.js',
@@ -79,10 +94,6 @@ const files = [
     'styles/infinite-tst.css',
     'navigation.js',
     'styles/navigation.css',
-    'styles/zztetris.css',
-    'styles/paint_bucket.css',
-    'styles/import_export.css',
-    'styles/board_settings.css',
   ]),
 ];
 const resources = new Map(
@@ -114,7 +125,9 @@ async function boot(
   } = {},
 ) {
   assert.ok(
-    page === 'controls.html' || ALL_PAGES.some((p) => p.page === page),
+    page === ENGINE ||
+      page === 'controls.html' ||
+      ALL_PAGES.some((p) => p.page === page),
     `Unknown page: ${page}`,
   );
   const errors = [],
@@ -170,7 +183,11 @@ async function boot(
       );
   };
   try {
-    dom = new JSDOM(fs.readFileSync(path.join(ROOT, page), 'utf8'), {
+    const html =
+      page === ENGINE
+        ? engineHTML
+        : fs.readFileSync(path.join(ROOT, page), 'utf8');
+    dom = new JSDOM(html, {
       url: new URL(page, ORIGIN).href,
       runScripts: 'dangerously', // trusted repository HTML only; enables actual inline handlers
       pretendToBeVisual: true,
@@ -179,10 +196,6 @@ async function boot(
         interceptors: [
           requestInterceptor((request) => {
             requests.push(request.url);
-            if (request.url === ANIMATE)
-              return new Response('', {
-                headers: { 'content-type': 'text/css' },
-              });
             const resourceURL = new URL(request.url);
             // Permit only the shipped release token on already allowlisted local assets.
             const releaseQuery =
@@ -533,8 +546,13 @@ async function boot(
       },
       snapshot() {
         // A semantic projection of rendered/persisted game state, not a second engine.
-        if (page === 'st-lab.html' && window.stLab)
-          return JSON.parse(JSON.stringify(window.stLab.snapshot()));
+        const lab = window.stLab || window.SixThree || window.InfiniteTst;
+        if (lab) {
+          const snapshot = lab.snapshot();
+          return JSON.parse(
+            JSON.stringify(window.InfiniteTst ? snapshot.state : snapshot),
+          );
+        }
         return JSON.parse(
           JSON.stringify({
             heap: window.board?.map((row) =>

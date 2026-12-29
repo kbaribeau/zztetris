@@ -8321,6 +8321,158 @@
         }
       }
 
+      // Compare the two S jobs after a covered Left route has already
+      // earned admission. The held S and the pending Center S exchange
+      // places. Keep the first proof unless both new payments replay.
+      function trySolidLeft(n, nodes) {
+        if (
+          !n ||
+          n !== admittedNode ||
+          !preparation ||
+          preparationUnresolved ||
+          n.path.length + 2 > Math.min(maxDepth, raw.queue.length + 1) ||
+          options.commitment ||
+          commitment ||
+          options.previous ||
+          options.constructionPrevious ||
+          cleanupCommitment ||
+          options.openingPhase !== false ||
+          options[resetScoringExtension] ||
+          options.allowHold === false ||
+          options.disableConstruction ||
+          options.disableOrdinarySAllocation ||
+          options.disableTimelyScoring ||
+          !currentLedger?.account?.allocationVerified ||
+          summary.reset?.status !== 'inactive' ||
+          currentLedger.dPending ||
+          currentLedger.leftGoals.length ||
+          currentLedger.center.debt.length ||
+          currentLedger.safety.coveredCells.length ||
+          rootResource.pendingCenter.length ||
+          s.active.type !== 'L' ||
+          s.hold !== 'T' ||
+          !s.canHold ||
+          n.state.hold !== 'S' ||
+          n.state.queue[0] !== 'L' ||
+          n.path[0].event.type !== 'L' ||
+          n.path[0].structuralEvidence.allocation !== 'left-filler' ||
+          !n.path[0].structuralEvidence.newlyCovered ||
+          !n.path.some((p) => p.event.spin === 'full' && p.event.lines === 2) ||
+          n.resources.pendingCenter.length !== 1 ||
+          n.resources.pendingCenter[0].family !== 'SL' ||
+          n.resources.hangingS.length !== 1 ||
+          !n.qualified ||
+          !clearPayment(n)
+        )
+          return n;
+
+        const old = publicDrawHorizon(raw, n.path, summary),
+          owed = n.resources.pendingCenter[0];
+        if (!old || old.hold?.id !== n.resources.hangingS[0].id) return n;
+        const alt = nodes
+          .filter((v) => {
+            const [swap] = v.resources.pendingCenter;
+            if (
+              v.resources.pendingCenter.length !== 1 ||
+              swap.family !== 'SL' ||
+              swap.rootId !== old.hold.id ||
+              v.path[0].event.type !== 'L' ||
+              v.path[0].structuralEvidence.allocation !== 'left-filler' ||
+              v.path.some(
+                ({ event, structuralEvidence }) =>
+                  structuralEvidence.newlyCovered ||
+                  (!event.lines &&
+                    !event.cells.every(([x]) => x < 4) &&
+                    !event.cells.every(([x]) => x >= 4 && x < 7) &&
+                    !event.cells.every(([x]) => x >= 7)),
+              ) ||
+              v.rank[4] !== n.rank[4] ||
+              v.rank[7] !== n.rank[7] ||
+              v.centerContinuity < n.centerContinuity ||
+              v.resources.extraZ !== n.resources.extraZ ||
+              !v.qualified ||
+              !certifiedCavities(v) ||
+              !clearPayment(v)
+            )
+              return false;
+            const draw = publicDrawHorizon(raw, v.path, summary);
+            return (
+              draw?.hold?.id === owed.rootId &&
+              JSON.stringify(draw.drawn) === JSON.stringify(old.drawn) &&
+              JSON.stringify(swap.alternatives) ===
+                JSON.stringify(owed.alternatives)
+            );
+          })
+          .sort(pendingLOrder)[0];
+        if (!alt || !paymentRoom()) return n;
+
+        // A template only identifies the target. Charge and replay the
+        // commands at the real pose, then apply ordinary admission.
+        function finish(parent, type, region, allocation) {
+          const matches = S.geometry(parent.state.board, {
+            notches: parent.notches,
+          })[region].completions.filter((c) => c.piece === type);
+          if (matches.length !== 1) return null;
+          const [target] = matches;
+          const witness =
+            type === 'S' ? ['HOLD', ...target.witness] : target.witness;
+          if (
+            !paymentRoom() ||
+            base.metrics.nodes + witness.length >= searchLimit
+          )
+            return null;
+          base.metrics.nodes += witness.length;
+          const r = R.replay(parent.state, witness);
+          if (!r.valid || r.events.length !== 1 || r.state.topOut) return null;
+          const [event] = r.events;
+          if (
+            event.type !== type ||
+            event.lines ||
+            JSON.stringify(event.cells) !== JSON.stringify(target.cells)
+          )
+            return null;
+          const p = {
+            state: r.state,
+            witness,
+            event,
+            target: event.target,
+            ...policyWitnesses(parent.state),
+          };
+          const child = candidateNode(p, parent, parent.rootIndex);
+          if (
+            !child ||
+            p.structuralEvidence.allocation !== allocation ||
+            p.structuralEvidence.newlyCovered ||
+            !certifiedCavities(child) ||
+            !clearPayment(child)
+          )
+            return null;
+          return qualify([child])[0];
+        }
+        const left = finish(alt, 'S', 'left', 'left-filler');
+        if (!left || !paymentRoom()) return n;
+        const paid = finish(left, 'L', 'center', 'center-completion');
+        if (
+          !paid ||
+          !paymentRoom() ||
+          paid.resources.hangingS.length ||
+          paid.resources.hangingL.length ||
+          paid.resources.pendingCenter.length ||
+          !publicDrawHorizon(raw, paid.path, summary) ||
+          !certifyContinuation(paid) ||
+          !paymentRoom()
+        )
+          return n;
+        remember(paid);
+        if (paid !== admittedNode) return n;
+        base.metrics.solidLeft = {
+          center: old.hold.id,
+          left: owed.rootId,
+          locks: paid.path.length,
+        };
+        return paid;
+      }
+
       const cleanBest = (nodes, allowance = Infinity) => {
         const start = base.metrics.nodes,
           prior = screeningLimit;
@@ -8653,6 +8805,7 @@
             !defer &&
             screening.unfinished + screening.budgetStops === beforeIncomplete;
           remember(candidate);
+          if (complete && !stopped) candidate = trySolidLeft(candidate, next);
           // The last public draw can release a held T before Reset. Use
           // only a checked full double and still run normal final admission.
           if (
