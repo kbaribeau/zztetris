@@ -12,6 +12,26 @@
 
 Use **Game Settings** in the menu to edit keys, handling and training displays. Changes save on this site in the current browser profile. **Save & Close** closes the popup. Reload an open lab to use new movement bindings or handling. Redo, cell size and audio values are saved for compatibility. The labs use Undo and their own board layout. The ST guide and bag-boundary display update while you play. You can also open [Game Settings](https://kbaribeau.github.io/zztetris/controls.html) on its own.
 
+<!-- coach-performance:start -->
+
+<!-- prettier-ignore-start -->
+
+## Current coach performance
+
+The coaches are evaluated on separate fixed panels of 20 seven-bag seeds, starting from empty boards and following only recommended moves.
+
+| Coach | Current measured performance |
+|---|---|
+| ST Lab | 108.6 eligible lines/game (median 97, range 40–192); 1.3 completed resets/game. 9/20 reached 100 lines. |
+| TST Tower Lab | 31.75 full T-spin Triples/game (median 30, range 8–81). Every seed reached at least 8 Triples. |
+| 6–3 Lab | 20/20 reached the 100-line benchmark using only Tetrises in column 7. Runs were capped at 100 lines. |
+
+ST measured December 29, 2026; TST Tower endurance measured December 27; 6–3 measured December 19. These are development benchmarks, not guarantees on unseen seeds or of indefinite play.
+
+<!-- prettier-ignore-end -->
+
+<!-- coach-performance:end -->
+
 ## Review a position
 
 In ST Lab, expand **Position and session import / export**. Drop a lab link or choose a JSON file. Export a visible snapshot to share a playable position, or export a coaching session to preserve the additional coaching context. These downloads exclude hidden future pieces. To repeat a sequence supplied in a private practice package, use **Restart current board**.
