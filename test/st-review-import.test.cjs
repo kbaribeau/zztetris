@@ -84,10 +84,25 @@ test('review packet dropped import exports the named current session without pri
   }));
 
 for (const slug of ['zztetris', 'mino-lab'])
-  test(`review import accepts the ${slug} public link without fetching or changing its format`, () =>
+  test(`review import on /mino-lab/ preserves the full ${slug} draggable session and rejects foreign paths`, () =>
     withPage('st-lab.html', {}, (g) => {
-      const session = sample();
-      const link = `https://kbaribeau.github.io/${slug}/st-lab.html#st-import=${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+      g.window.history.replaceState(null, '', '/mino-lab/st-lab.html');
+      assert.equal(g.window.location.pathname, '/mino-lab/st-lab.html');
+      g.window.stLab.act('HOLD');
+      const session = JSON.parse(
+        JSON.stringify(g.window.stLab.exportSession()),
+      );
+      assert(session.position.board.some((row) => /[^.]/.test(row)));
+      assert(session.position.hold);
+      assert(session.coaching.obligationContext);
+      const practice = Import.create(session, [], 'migration-context');
+      const dom = new JSDOM(Import.controls(practice, 'migration-context'));
+      const generated = dom.window.document.querySelector('a[draggable]');
+      assert.equal(generated.draggable, true);
+      assert.equal(new URL(generated.href).pathname, '/mino-lab/st-lab.html');
+      const link = generated.href.replace('/mino-lab/', `/${slug}/`);
+      dom.window.close();
+      g.window.stLab.act('L');
       g.window.fetch = () => {
         throw new Error('Embedded links must not fetch');
       };
@@ -96,6 +111,31 @@ for (const slug of ['zztetris', 'mino-lab'])
         g.element('#st-import-status').textContent,
         /rejected/i,
       );
-      assert.equal(g.window.stLab.exportSession().format, session.format);
-      assert.deepEqual(g.snapshot().board, session.position.board);
+      const saved = JSON.parse(JSON.stringify(g.window.stLab.exportSession()));
+      S.prepare(saved);
+      assert.equal(saved.format, session.format);
+      for (const field of [
+        'board',
+        'active',
+        'hold',
+        'queue',
+        'canHold',
+        'bag',
+        'streamCursor',
+      ])
+        assert.deepEqual(saved.position[field], session.position[field], field);
+      assert.deepEqual(saved.coaching, session.coaching);
+      const before = JSON.stringify(g.window.stLab.exportSession());
+      for (const wrong of [
+        'https://other.example/mino-lab/st-lab.html',
+        'https://kbaribeau.github.io/mino-lab/other.html',
+        'https://kbaribeau.github.io/zztetris/other.html',
+      ]) {
+        g.dropStLink(wrong + new URL(link).hash);
+        assert.match(
+          g.element('#st-import-status').textContent,
+          /not an ST Lab import link/,
+        );
+        assert.equal(JSON.stringify(g.window.stLab.exportSession()), before);
+      }
     }));
