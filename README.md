@@ -31,7 +31,7 @@ The coaches are evaluated on separate fixed panels of 20 seven-bag seeds, starti
 
 | Coach | Current measured performance |
 |---|---|
-| ST Lab | 108.6 eligible lines/game (median 97, range 40–192); 1.3 completed resets/game. 9/20 reached 100 lines. |
+| ST Lab | 115.3 eligible lines/game (median 106, range 40–192); 1.35 completed resets/game. 10/20 reached 100 lines. |
 | TST Tower Lab | 31.75 full T-spin Triples/game (median 30, range 8–81). Every seed reached at least 8 Triples. |
 | 6–3 Lab | 20/20 reached the 100-line benchmark using only Tetrises in column 7. Runs were capped at 100 lines. |
 
