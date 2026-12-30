@@ -18,7 +18,7 @@ function create(session, tail, caseId) {
     suggestedFileName: Session.exportFilename(caseId + '-coaching-export.json'),
   });
 }
-const labURL = 'https://kbaribeau.github.io/zztetris/st-lab.html';
+const labURL = 'https://kbaribeau.github.io/mino-lab/st-lab.html';
 function linkForJSON(json) {
   const data = Buffer.from(json, 'utf8').toString('base64url');
   // Keep portable links usable in a browser; larger packages remain files.

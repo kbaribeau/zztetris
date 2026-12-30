@@ -46,3 +46,12 @@ body {
 .app-nav [aria-current='page'] {
   border-bottom-color: #ffc85b;
 }
+
+.app-nav .app-brand {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px;
+  color: #fff;
+  background: #222;
+  font: bold 16px sans-serif;
+}

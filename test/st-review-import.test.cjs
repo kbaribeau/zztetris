@@ -82,3 +82,20 @@ test('review packet dropped import exports the named current session without pri
       assert(!/privatePractice|"tail"/.test(value));
     assert(!requests.join('').includes('suggestedFileName'));
   }));
+
+for (const slug of ['zztetris', 'mino-lab'])
+  test(`review import accepts the ${slug} public link without fetching or changing its format`, () =>
+    withPage('st-lab.html', {}, (g) => {
+      const session = sample();
+      const link = `https://kbaribeau.github.io/${slug}/st-lab.html#st-import=${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+      g.window.fetch = () => {
+        throw new Error('Embedded links must not fetch');
+      };
+      g.dropStLink(link);
+      assert.doesNotMatch(
+        g.element('#st-import-status').textContent,
+        /rejected/i,
+      );
+      assert.equal(g.window.stLab.exportSession().format, session.format);
+      assert.deepEqual(g.snapshot().board, session.position.board);
+    }));

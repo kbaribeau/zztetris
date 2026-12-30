@@ -5,6 +5,10 @@
   // Keep Space/button activation and focused-link keys out of gameplay handlers.
   // Keyup still bubbles so releasing a previously held movement clears it.
   nav.addEventListener('keydown', (event) => event.stopPropagation());
+  const brand = document.createElement('span');
+  brand.className = 'app-brand';
+  brand.textContent = 'Mino Lab';
+  nav.append(brand);
   const page = location.pathname.split('/').pop();
   const inSettings = page === 'controls.html';
   const entries = [
@@ -13,7 +17,7 @@
     ['TST Tower Lab', 'tst-tower-lab.html'],
     ['LST Lab', 'lst-lab.html'],
     ['Game Settings', null],
-    ['About', 'https://github.com/kbaribeau/zztetris#readme'],
+    ['About', 'https://github.com/kbaribeau/mino-lab#readme'],
   ];
   for (const [label, href] of entries) {
     const entry = document.createElement(href ? 'a' : 'button');

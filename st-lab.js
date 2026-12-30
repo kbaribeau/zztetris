@@ -2065,7 +2065,9 @@
     dropZone = $('st-import-drop'),
     panel = $('st-import-options'),
     linkMarker = '#st-import=',
-    liveLab = new URL('https://kbaribeau.github.io/zztetris/st-lab.html'),
+    liveLabs = ['zztetris', 'mino-lab'].map(
+      (slug) => new URL(`https://kbaribeau.github.io/${slug}/st-lab.html`),
+    ),
     limit = STSession.LIMITS.bytes;
   function rejectImport(message, field) {
     importStatus(`Import rejected: ${message}`, { rejected: true, field });
@@ -2119,7 +2121,7 @@
     if (!url.hash.startsWith(linkMarker)) return null;
     const local = new URL(location.href);
     if (
-      ![local, liveLab].some(
+      ![local, ...liveLabs].some(
         (page) => url.origin === page.origin && url.pathname === page.pathname,
       )
     )

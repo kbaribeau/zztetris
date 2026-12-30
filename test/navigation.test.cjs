@@ -15,12 +15,12 @@ const expected = [
   ['TST Tower Lab', 'tst-tower-lab.html'],
   ['LST Lab', 'lst-lab.html'],
   ['Game Settings', null],
-  ['About', 'https://github.com/kbaribeau/zztetris#readme'],
+  ['About', 'https://github.com/kbaribeau/mino-lab#readme'],
 ];
 
 // jsdom does not navigate. Execute the real entry script with only the browser
 // location boundary substituted, then boot its destination in the page matrix.
-for (const root of ['/', '/zztetris/']) {
+for (const root of ['/', '/zztetris/', '/mino-lab/']) {
   test(`navigation/home: ${root} opens ST Lab without losing search or hash`, () => {
     const html = fs.readFileSync(
       path.join(__dirname, '..', 'index.html'),
@@ -96,6 +96,8 @@ for (const page of pages)
   test(`navigation/${page}: actual runtime menu, destinations, focus and settings activation`, () =>
     withPage(page, { storage: settings(), randomWords: [123] }, (g) => {
       const nav = g.element('nav[aria-label="Main navigation"]');
+      assert.equal(nav.querySelector('.app-brand').textContent, 'Mino Lab');
+      assert.match(nav.ownerDocument.title, /^Mino Lab/);
       const entries = [...nav.querySelectorAll('a, button')];
       assert.deepEqual(
         entries.map((el) => [el.textContent.trim(), el.getAttribute('href')]),

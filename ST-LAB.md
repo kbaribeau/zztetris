@@ -20,7 +20,7 @@ The last selected play mode is saved locally as `stLabMode`; unknown or retired 
 
 ## Play
 
-[Open ST Lab](https://kbaribeau.github.io/zztetris/) from the site home page or use the [direct lab URL](https://kbaribeau.github.io/zztetris/st-lab.html). Both open the same lab and share saved settings.
+[Open ST Lab](https://kbaribeau.github.io/mino-lab/) from the site home page or use the [direct lab URL](https://kbaribeau.github.io/mino-lab/st-lab.html). Both open the same lab and share saved settings.
 
 - The first badge above the field names **Opening**, **Mid-game**, or **Reset**. A qualifying player Left T starts observed Reset and counts as its first T only after the accepted Opening handoff, independently of advice. The first TSD alone does not end Opening. Selecting new Reset advice still requires known current opening allocation and late Midgame eligibility; unknown or out-of-profile observed Reset does not grant supported advice. Its second actual zero-clear T wholly in Left ends the phase immediately, even if Midgame must rebuild support. Undo and native session checkpoints restore actual progress. A search miss, quad cleanup or Restart does not invent a Reset. Placement explanations remain below the board. See the [Reset contract](docs/st-reset-coach.md).
 - **Undo last placement** (configured Undo key, default T) restores the start of the previous completed placement, before its holds, moves and rotations. It also discards any movement of the current piece. Undo is available after a top-out or finite-queue exhaustion. The last 100 placements are retained; restart, mode changes and imports clear this history. Redo is not currently offered in the ST Lab.

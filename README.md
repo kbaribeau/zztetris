@@ -1,20 +1,20 @@
-# ZZTetris
+# Mino Lab
 
-[Kevin’s fork](https://github.com/kbaribeau/zztetris) of [swng’s ZZTetris](https://github.com/swng/zztetris) adds coaching during live play. You move the pieces. The labs show placements to try and explain how a move fits the stack. The coaches look only a limited distance ahead and can run out of checked moves. You can keep playing manually.
+[Mino Lab, Kevin’s fork](https://github.com/kbaribeau/mino-lab) of [swng’s ZZTetris](https://github.com/swng/zztetris) adds coaching during live play. You move the pieces. The labs show placements to try and explain how a move fits the stack. The coaches look only a limited distance ahead and can run out of checked moves. You can keep playing manually.
 
-**[Open ST Lab](https://kbaribeau.github.io/zztetris/)** to start. The [direct ST Lab link](https://kbaribeau.github.io/zztetris/st-lab.html) also works.
+**[Open ST Lab](https://kbaribeau.github.io/mino-lab/)** to start. The [direct ST Lab link](https://kbaribeau.github.io/mino-lab/st-lab.html) also works.
 
 ## Choose a lab
 
-- **[ST Lab](https://kbaribeau.github.io/zztetris/st-lab.html)** — Build a right-hand ST stack from an empty board or start on a stable stack. Look for the amber target and follow any Hold instruction. The gray outline shows where your piece would land on hard drop. [ST rules and controls](ST-LAB.md#play)
-- **[6–3 Lab](https://kbaribeau.github.io/zztetris/six-three.html)** — Stack on both sides of column 7. The experimental coach suggests ways to keep the well open for a four-line clear. You can play manually or step through the simulator. [How the 6–3 coach works](docs/six-three-coach.md)
-- **[TST Tower Lab](https://kbaribeau.github.io/zztetris/tst-tower-lab.html)** — Build a T-spin Triple tower on the left and fill on the right. Try the gold target manually or play one suggested move. Restart repeats the same sequence. New game deals a fresh one. [Tower practice and limits](docs/infinite-tst-lab.md)
+- **[ST Lab](https://kbaribeau.github.io/mino-lab/st-lab.html)** — Build a right-hand ST stack from an empty board or start on a stable stack. Look for the amber target and follow any Hold instruction. The gray outline shows where your piece would land on hard drop. [ST rules and controls](ST-LAB.md#play)
+- **[6–3 Lab](https://kbaribeau.github.io/mino-lab/six-three.html)** — Stack on both sides of column 7. The experimental coach suggests ways to keep the well open for a four-line clear. You can play manually or step through the simulator. [How the 6–3 coach works](docs/six-three-coach.md)
+- **[TST Tower Lab](https://kbaribeau.github.io/mino-lab/tst-tower-lab.html)** — Build a T-spin Triple tower on the left and fill on the right. Try the gold target manually or play one suggested move. Restart repeats the same sequence. New game deals a fresh one. [Tower practice and limits](docs/infinite-tst-lab.md)
 
-Use **Game Settings** in the menu to edit keys, handling and training displays. Changes save on this site in the current browser profile. **Save & Close** closes the popup. Reload an open lab to use new movement bindings or handling. Redo, cell size and audio values are saved for compatibility. The labs use Undo and their own board layout. The ST guide and bag-boundary display update while you play. You can also open [Game Settings](https://kbaribeau.github.io/zztetris/controls.html) on its own.
+Use **Game Settings** in the menu to edit keys, handling and training displays. Changes save on this site in the current browser profile. **Save & Close** closes the popup. Reload an open lab to use new movement bindings or handling. Redo, cell size and audio values are saved for compatibility. The labs use Undo and their own board layout. The ST guide and bag-boundary display update while you play. You can also open [Game Settings](https://kbaribeau.github.io/mino-lab/controls.html) on its own.
 
 ## Practice and experimentation
 
-ZZTetris is designed to help players develop sustainable stacking strategies. The goal is to understand which decisions lead to long, stable games, rather than simply survive the next few placements.
+Mino Lab is designed to help players develop sustainable stacking strategies. The goal is to understand which decisions lead to long, stable games, rather than simply survive the next few placements.
 
 - **Unlimited Hold swaps:** Swap the active and held pieces as often as you like before locking a piece. This makes it easier to explore alternative placements and think through the best order in which to use your pieces, without changing the underlying seven-bag sequence.
 - **Undo:** Rewind a placement and explore a different decision without starting over. If a stack becomes difficult to maintain, you can go back, try another approach and see how it affects future scoring opportunities.
@@ -50,7 +50,7 @@ In ST Lab, expand **Position and session import / export**. Drop a lab link or c
 
 ## History and credits
 
-This project is a direct fork of [swng/zztetris](https://github.com/swng/zztetris), which was forked from [aznguymp4/schoolTeto](https://github.com/aznguymp4/schoolTeto). Fio’s four-tris also inspired ZZTetris. Kevin’s fork makes the practice labs the main way to learn and test stacking decisions as you play.
+Mino Lab is a direct fork of [swng/zztetris](https://github.com/swng/zztetris), which was forked from [aznguymp4/schoolTeto](https://github.com/aznguymp4/schoolTeto). Fio’s four-tris also inspired ZZTetris. Kevin’s fork makes the practice labs the main way to learn and test stacking decisions as you play.
 
 [MIT license](LICENSE) · Original copyright © 2022 swng, aznguymp4, g3ner1c and nur-hafiz.
 
