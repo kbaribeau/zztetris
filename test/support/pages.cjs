@@ -17,6 +17,7 @@ const ALL_PAGES = [
     engine: 'st-rules.js',
     mode: 'infinite-tst.js',
   },
+  { page: 'lst-lab.html', engine: 'st-rules.js', mode: 'lst-lab.js' },
 ];
 const SEED = 123;
 const DEFAULT_CONFIG = [

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ZZTetris · LST Lab</title>
+    <link rel="icon" href="assets/pieceSprite/z.png" />
+    <link rel="stylesheet" href="styles/st-lab.css" />
+    <link rel="stylesheet" href="styles/navigation.css" />
+    <link rel="stylesheet" href="styles/lst-lab.css" />
+  </head>
+  <body>
+    <nav class="app-nav" aria-label="Main navigation"></nav>
+    <header>
+      <h1>LST Lab</h1>
+      <p>Alternate hooks and zigzags. Spin every T for a full double.</p>
+    </header>
+    <main>
+      <div class="lab-field-scroll">
+        <div class="lab-field">
+          <div class="queue">
+            <h2>HOLD</h2>
+            <canvas
+              id="h"
+              width="90"
+              height="70"
+              aria-label="Held piece"
+            ></canvas>
+            <p id="hold-state" class="lab-note">Unlimited swaps</p>
+            <dl class="scores">
+              <dt>Full TSDs</dt>
+              <dd id="doubles">0</dd>
+              <dt>After opener</dt>
+              <dd id="after">0</dd>
+              <dt>Tetrises</dt>
+              <dd id="quads">0</dd>
+            </dl>
+          </div>
+          <div class="lab-board-stack">
+            <div class="lab-board">
+              <canvas
+                id="b"
+                tabindex="0"
+                aria-describedby="status help controls"
+                width="200"
+                height="440"
+                aria-label="Ten-column practice board"
+              ></canvas>
+              <svg
+                id="lst-target"
+                viewBox="0 0 200 440"
+                aria-hidden="true"
+              ></svg>
+            </div>
+            <div class="lab-session-counters">
+              <div class="lab-session-counter">
+                <span class="lab-counter-label">Pieces locked</span>
+                <strong id="pieces" class="lab-counter-value">0</strong>
+              </div>
+              <div class="lab-session-counter">
+                <span class="lab-counter-label">Lines cleared</span>
+                <strong id="lines" class="lab-counter-value">0</strong>
+              </div>
+            </div>
+          </div>
+          <div class="queue">
+            <h2>NEXT</h2>
+            <canvas
+              id="n"
+              width="90"
+              height="370"
+              aria-label="Next pieces"
+            ></canvas>
+          </div>
+        </div>
+      </div>
+      <section class="lab-advice" aria-label="LST coach">
+        <div class="lab-buttons">
+          <button
+            type="button"
+            id="play-advice"
+            aria-describedby="status"
+            disabled
+          >
+            Play suggested move
+          </button>
+          <button type="button" id="coach-toggle" aria-pressed="true">
+            Advice ON
+          </button>
+        </div>
+        <div id="status" role="status" aria-live="polite" aria-atomic="true">
+          <strong id="move">Checking the opening…</strong>
+          <span id="reason"></span>
+          <span id="path"></span>
+        </div>
+      </section>
+      <section class="lab-controls" aria-label="Practice controls">
+        <div class="lab-buttons manual" role="group" aria-label="Manual moves">
+          <button type="button" data-action="L" aria-label="Move left">
+            ←
+          </button>
+          <button type="button" data-action="R" aria-label="Move right">
+            →
+          </button>
+          <button type="button" data-action="SD">Down</button>
+          <button type="button" data-action="HOLD">Hold</button>
+          <button
+            type="button"
+            data-action="CCW"
+            aria-label="Rotate counterclockwise"
+          >
+            ↶
+          </button>
+          <button type="button" data-action="CW" aria-label="Rotate clockwise">
+            ↷
+          </button>
+          <button
+            type="button"
+            data-action="R180"
+            aria-label="Rotate 180 degrees"
+          >
+            180°
+          </button>
+          <button type="button" data-action="HD">Hard drop</button>
+        </div>
+        <div
+          class="lab-buttons session"
+          role="group"
+          aria-label="Practice session"
+        >
+          <button type="button" id="undo" disabled>Undo</button>
+          <button type="button" id="new">Restart</button>
+          <button type="button" id="random">New game</button>
+          <button type="button" id="example">Example</button>
+        </div>
+      </section>
+      <p id="progress" class="lab-note"></p>
+      <p id="mode" class="lab-note"></p>
+      <details>
+        <summary>How to practise LST and use the controls</summary>
+        <p id="help">
+          Build across the wide side and keep the shaded channel open for T. On
+          the two-column side, alternate L and S, or J and Z when building on
+          the right. A vertical I can clear four rows in the channel.
+        </p>
+        <p>
+          Gold marks the suggested landing. The shaded channel can switch sides
+          as new opening pieces appear. Gray shows a hard drop from your current
+          position. Use the displayed turns to finish a spin. The coach checks
+          only visible pieces and can run out of suggestions. If advice stops,
+          you can still play manually or undo.
+        </p>
+        <p>
+          Play Hold stores the first piece to reveal one more preview. It does
+          not lock a piece. Play suggested move follows the displayed actions
+          and locks one piece.
+        </p>
+        <p>
+          TSD means a full T-spin double. The first two count toward the opener.
+          A T in Hold is still available. If a T locks without a full double,
+          undo to try again.
+        </p>
+        <p>
+          Restart repeats the same pieces. New game shuffles fresh bags. Example
+          starts with
+          <a
+            href="https://www.four.lol/openers/tki/"
+            target="_blank"
+            rel="noopener"
+            >FOUR’s three example bags</a
+          >
+          and follows a fixed continuation. The coach makes its own decisions.
+        </p>
+        <p>
+          Focus the board to use the keyboard. CW turns clockwise and CCW turns
+          counterclockwise. Change the lab advice key and handling in Game
+          Settings, then reload this lab.
+        </p>
+        <p id="controls"></p>
+      </details>
+    </main>
+    <script src="st-rules.js"></script>
+    <script src="st-binding.js"></script>
+    <script src="training-settings.js"></script>
+    <script src="lab-player.js"></script>
+    <script src="lst-coach.js"></script>
+    <script src="lst-practice.js"></script>
+    <script src="lst-lab.js"></script>
+    <script src="navigation.js"></script>
+  </body>
+</html>

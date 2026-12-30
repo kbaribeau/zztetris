@@ -68,6 +68,8 @@ const files = [
     'lab-player.js',
     'infinite-tst-random.js',
     'infinite-tst-simulation.js',
+    'lst-coach.js',
+    'lst-practice.js',
     'six-three-coach.js',
     'six-three-simulation.js',
     'st-bag.js',
@@ -92,6 +94,7 @@ const files = [
     'styles/st-lab.css',
     'styles/six-three.css',
     'styles/infinite-tst.css',
+    'styles/lst-lab.css',
     'navigation.js',
     'styles/navigation.css',
   ]),
@@ -546,11 +549,17 @@ async function boot(
       },
       snapshot() {
         // A semantic projection of rendered/persisted game state, not a second engine.
-        const lab = window.stLab || window.SixThree || window.InfiniteTst;
+        const lab =
+          window.stLab ||
+          window.SixThree ||
+          window.InfiniteTst ||
+          window.LstLab;
         if (lab) {
           const snapshot = lab.snapshot();
           return JSON.parse(
-            JSON.stringify(window.InfiniteTst ? snapshot.state : snapshot),
+            JSON.stringify(
+              window.InfiniteTst || window.LstLab ? snapshot.state : snapshot,
+            ),
           );
         }
         return JSON.parse(

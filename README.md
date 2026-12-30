@@ -12,6 +12,15 @@
 
 Use **Game Settings** in the menu to edit keys, handling and training displays. Changes save on this site in the current browser profile. **Save & Close** closes the popup. Reload an open lab to use new movement bindings or handling. Redo, cell size and audio values are saved for compatibility. The labs use Undo and their own board layout. The ST guide and bag-boundary display update while you play. You can also open [Game Settings](https://kbaribeau.github.io/zztetris/controls.html) on its own.
 
+## Practice and experimentation
+
+ZZTetris is designed to help players develop sustainable stacking strategies. The goal is to understand which decisions lead to long, stable games, rather than simply survive the next few placements.
+
+- **Unlimited Hold swaps:** Swap the active and held pieces as often as you like before locking a piece. This makes it easier to explore alternative placements and think through the best order in which to use your pieces, without changing the underlying seven-bag sequence.
+- **Undo:** Rewind a placement and explore a different decision without starting over. If a stack becomes difficult to maintain, you can go back, try another approach and see how it affects future scoring opportunities.
+
+Together with live coaching and zero-gravity play, these features encourage deliberate practice. The coach helps you explore a strategy, but you remain in control of every placement.
+
 <!-- coach-performance:start -->
 
 <!-- prettier-ignore-start -->

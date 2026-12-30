@@ -11374,6 +11374,85 @@
             }
           }
         }
+        // If the same I fills the temporary Left well and both plans pay the
+        // same Center O with J, don't swap a settled S-tier shelf for D on
+        // the target-key tiebreak. Retain only the original admitted suffix.
+        if (
+          replacement &&
+          rankingPreferred &&
+          canCompareServices() &&
+          comparePair('O', 'L') &&
+          !rootResource.pendingCenter.length &&
+          admittedNode === commitment &&
+          fresh.continuationChecked &&
+          !leftIJobs(s.board) &&
+          saved.path.length === fresh.path.length &&
+          commitment.path.length + 1 === saved.path.length &&
+          matchesSaved(saved) &&
+          compareConstruction({ ...fresh, key: saved.key }, saved) === 0 &&
+          S.leftSurface.classify(saved.assessment.heights.slice(0, 4))?.tier ===
+            'S' &&
+          S.leftSurface.isD(fresh.state.board) &&
+          saved.assessment.maxHeight <= fresh.assessment.maxHeight
+        ) {
+          const plan = (n) => {
+            const publicRoute = publicDrawHorizon(raw, n.path, summary);
+            if (
+              !publicRoute ||
+              n.resourceRepair?.waitingStage ||
+              n.resources.pendingCenter.length ||
+              n.resources.hangingS.length ||
+              n.resources.hangingL.length ||
+              n.resources.violations.length ||
+              n.path[0].event.type !== 'L' ||
+              n.path[1].event.type !== 'I' ||
+              n.path.at(-1).structuralEvidence.allocation !==
+                'right-cap-preparation' ||
+              n.path.at(-2).event.type !== 'J' ||
+              n.path.at(-2).structuralEvidence.allocation !==
+                'center-completion' ||
+              n.path.slice(2, -2).filter((p) => p.event.type === 'S').length !==
+                1 ||
+              n.path
+                .slice(2, -2)
+                .filter(
+                  (p) =>
+                    p.event.type === 'O' &&
+                    p.structuralEvidence.allocation ===
+                      'center-partner-preparation',
+                ).length !== 1 ||
+              n.path
+                .slice(2, -2)
+                .some((p) => !['O', 'S'].includes(p.event.type)) ||
+              !n.notchValid ||
+              n.cycleDebt ||
+              !certifiedCavities(n) ||
+              n.coveredRepairDebt.length ||
+              !n.path.every(
+                (p, i) =>
+                  !p.event.lines &&
+                  !p.structuralEvidence.newlyCovered &&
+                  leftIJobs(p.state.board) === (i === 0 ? 1 : 0) &&
+                  (!['L', 'I', 'S'].includes(p.event.type) ||
+                    p.structuralEvidence.allocation === 'left-filler'),
+              )
+            )
+              return;
+            return JSON.stringify([
+              publicRoute.placed,
+              publicRoute.hold,
+              n.path.map(holdCount),
+              n.path
+                .filter((p) => !['L', 'S'].includes(p.event.type))
+                .map((p) => [p.event, p.witness]),
+            ]);
+          };
+          const carried = plan(saved);
+          if (carried && carried === plan(fresh)) {
+            replacement = false;
+            base.metrics.paidBeforeTower = true;
+          }
+        }
         comparisonSaved = saved;
         base.metrics.commitmentComparison = {
           slAllocation: {
@@ -18887,6 +18966,245 @@
         }),
       );
     }
+    // Once a Reset is active, a retained first T may create a Left floor
+    // needing the same I that scores a Right quad. Compare a fresh prefix
+    // only at spawn. The public payment proof is a witness, not a new plan
+    // to carry through the remaining Reset.
+    function beforeFirstResetT(raw, retained, options) {
+      const spawn = R.spawn('T'),
+        first = retained.continuation[0],
+        { now, deadline, maxNodes } = options,
+        { state: ledger, inventory } = options.obligationContext || {};
+      if (
+        retained.evidence.resetSelection.status !== 'active' ||
+        retained.evidence.reset.progress !== 0 ||
+        retained.continuation.length !== 1 ||
+        first.hold ||
+        first.event.type !== 'T' ||
+        !first.event.cells.every(([x]) => x < 4) ||
+        first.event.spin !== 'none' ||
+        first.event.lines ||
+        raw.active?.type !== 'T' ||
+        raw.active.x !== spawn.x ||
+        raw.active.y !== spawn.y ||
+        raw.active.rotation !== spawn.rotation ||
+        raw.active.lastRotation ||
+        !raw.canHold ||
+        options.allowHold === false ||
+        raw.hold !== 'L' ||
+        raw.queue[0] !== 'Z' ||
+        raw.queue[1] !== 'I' ||
+        raw.queue.filter((p) => p === 'I').length !== 1 ||
+        !['O', 'J', 'S'].every((t) => raw.queue.includes(t)) ||
+        (options.depth ?? 7) < 7 ||
+        !ledger?.account?.allocationVerified ||
+        ledger.center.pending.length ||
+        ledger.center.debt.length ||
+        ledger.dPending ||
+        ledger.leftGoals.length ||
+        ledger.safety.coveredCells.length ||
+        !ledger.account.reset ||
+        ledger.account.reset.inheritedCovered?.length ||
+        inventory?.hold?.type !== raw.hold ||
+        raw.queue.length !== 6 ||
+        inventory.queue?.length !== raw.queue.length ||
+        !inventory.queue.every(
+          (item, i) => item && item.type === raw.queue[i],
+        ) ||
+        leftIJobs(raw.board)
+      )
+        return retained;
+
+      const started = now();
+      let used = 0,
+        incomplete = false;
+      const room = () => !incomplete && used < maxNodes && now() < deadline;
+      const bounds = () => ({ ...options, maxNodes: maxNodes - used });
+      function verify(path) {
+        if (!room()) return;
+        const r = Reset.check(raw, path, bounds());
+        used += r.visited;
+        if (!r.valid) {
+          if (r.reason === 'reset-validation-budget' || !r.reason)
+            incomplete = true;
+          return;
+        }
+        if (
+          !room() ||
+          r.node.done ||
+          r.node.resource.hasUnclassified ||
+          r.repair.outstandingCells.length
+        )
+          return;
+        return r.node;
+      }
+      const moves = (node, allowHold = false) => {
+        if (!room()) return [];
+        const r = R.placements(node.state, {
+          allowHold,
+          now,
+          deadline,
+          maxNodes: maxNodes - used,
+        });
+        used += r.visited;
+        if (!r.complete) incomplete = true;
+        return room() ? r.placements : [];
+      };
+      const right = (e) => e.cells.every(([x]) => x >= 7);
+      const clean = (r) =>
+        !r.pendingCenter.length &&
+        !r.hangingS.length &&
+        !r.hangingL.length &&
+        !r.violations.length;
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      // The same I, placement and cleared rows must be available on both
+      // paths. Verify the actual cap before comparing it with a delayed one.
+      function quad(node, reference) {
+        if (node.resource.active?.id !== inventory.queue[1].id) return;
+        for (const move of moves(node)) {
+          const e = move.event;
+          if (
+            e.type !== 'I' ||
+            e.lines !== 4 ||
+            !right(e) ||
+            (reference &&
+              (!same(e, reference.path.at(-1).event) ||
+                !same(move.witness, reference.path.at(-1).witness)))
+          )
+            continue;
+          const v = verify([...node.path, move]);
+          if (v) return v;
+        }
+      }
+      function original(node) {
+        for (const p of moves(node)) {
+          if (p.event.type !== 'Z' || p.event.lines || !right(p.event))
+            continue;
+          const capped = verify([...node.path, p]);
+          const r = capped && quad(capped);
+          if (r && leftIJobs(r.state.board) && clean(r.resource)) return r;
+        }
+      }
+      // Close the affected S, the postponed Right cap and a literal O/J
+      // Center pair. Each placement uses this branch's actual next identity.
+      const capZ = 1,
+        leftS = 2,
+        centerO = 4,
+        centerJ = 8;
+      function paid(node, reference, owed, flags = 0) {
+        if (leftIJobs(node.state.board)) return;
+        if (node.path.length === 7) {
+          if (
+            flags === (capZ | leftS | centerO | centerJ) &&
+            clean(node.resource) &&
+            node.state.board.every(
+              (row, y) => row.slice(7) === reference.state.board[y].slice(7),
+            )
+          )
+            return node;
+          return;
+        }
+        for (const p of moves(node, true)) {
+          const e = p.event,
+            count = holdCount(p),
+            id = (count ? node.resource.hold : node.resource.active)?.id;
+          if (e.lines || count > 1 || !id || leftIJobs(p.state.board)) continue;
+          let step;
+          if (e.type === 'Z' && id === inventory.queue[0].id && right(e))
+            step = capZ;
+          else if (
+            e.type === 'S' &&
+            id === owed &&
+            e.cells.every(([x]) => x < 4)
+          )
+            step = leftS;
+          else if (e.cells.every(([x]) => x >= 4 && x < 7)) {
+            if (e.type === 'O') step = centerO;
+            if (e.type === 'J' && flags & centerO) step = centerJ;
+          }
+          if (!step || flags & step) continue;
+          const n = verify([...node.path, p]);
+          if (!n) continue;
+          const r = n.resource;
+          if (
+            step === centerO &&
+            !(
+              r.pendingCenter.length === 1 &&
+              r.pendingCenter[0].family === 'OJ' &&
+              r.pendingCenter[0].rootId === id
+            )
+          )
+            continue;
+          if (step === centerJ && r.pendingCenter.length) continue;
+          if (step === leftS && r.hangingS.length) continue;
+          const result = paid(n, reference, owed, flags | step);
+          if (result) return result;
+          if (!room()) return;
+        }
+      }
+      let proof;
+      function trial() {
+        const plain = verify([first]);
+        if (!plain || !clean(plain.resource) || !leftIJobs(plain.state.board))
+          return;
+        const reference = original(plain);
+        if (!reference || !room()) return;
+        // A subsearch can propose only L then T. A full-depth public
+        // check must certify their payments before either move changes.
+        const fresh = Reset.plan(raw, { ...bounds(), depth: 2 });
+        used += fresh?.metrics?.nodes || 0;
+        if (
+          !room() ||
+          !fresh?.target ||
+          fresh.evidence.budgetExhausted ||
+          fresh.continuation.length !== 2 ||
+          fresh.continuation[0].event.type !== 'L' ||
+          fresh.continuation[1].event.type !== 'T' ||
+          !fresh.continuation.every(
+            (p) => holdCount(p) === 1 && p.event.cells.every(([x]) => x < 4),
+          )
+        )
+          return;
+        const setup = verify(fresh.continuation.slice(0, 1));
+        if (!setup || leftIJobs(setup.state.board)) return;
+        const improved = verify(fresh.continuation);
+        if (
+          !improved ||
+          leftIJobs(improved.state.board) ||
+          improved.resource.resetProgress !== 1
+        )
+          return;
+        const score = quad(improved, reference);
+        if (
+          !score ||
+          score.resource.hangingS.length !== 1 ||
+          score.resource.pendingCenter.length
+        )
+          return;
+        const owed = score.resource.hangingS[0].id;
+        if (!inventory.queue.some((v) => v.id === owed && v.type === 'S'))
+          return;
+        const exit = paid(score, reference, owed);
+        if (!exit || !room()) return;
+        proof = {
+          reference: reference.path.map((p) => p.witness),
+          route: exit.path.map((p) => p.witness),
+        };
+        return fresh;
+      }
+      const offered = trial();
+      const finished = now(),
+        exhausted = incomplete || used >= maxNodes || finished >= deadline;
+      const choice = offered && !exhausted ? offered : retained;
+      choice.metrics = {
+        ...choice.metrics,
+        elapsedMs: finished - started,
+        firstResetNodes: used,
+        ...(choice === offered ? { checkedFirstReset: proof } : {}),
+      };
+      if (exhausted) choice.evidence.budgetExhausted = true;
+      return choice;
+    }
     function decideRequest(raw, options = {}) {
       const now = options.now || (() => Date.now()),
         deadline =
@@ -18910,7 +19228,9 @@
         if (retained) {
           const selected =
             options.commitment?.advice === savedReset
-              ? Reset.chooseFinish(raw, retained, {
+              ? (retained.evidence.reset.progress === 0
+                  ? beforeFirstResetT
+                  : Reset.chooseFinish)(raw, retained, {
                   ...options,
                   maxNodes: Math.max(0, limit - budgetTracker.nodes),
                 })
@@ -18920,7 +19240,9 @@
             metrics: {
               ...selected.metrics,
               nodes:
-                budgetTracker.nodes + (selected.metrics.spinFinishNodes || 0),
+                budgetTracker.nodes +
+                (selected.metrics.spinFinishNodes || 0) +
+                (selected.metrics.firstResetNodes || 0),
               revalidationNodes: budgetTracker.nodes,
             },
           };

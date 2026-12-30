@@ -13,6 +13,7 @@ const expected = [
   ['ST Lab', 'st-lab.html'],
   ['6–3 Lab', 'six-three.html'],
   ['TST Tower Lab', 'tst-tower-lab.html'],
+  ['LST Lab', 'lst-lab.html'],
   ['Game Settings', null],
   ['About', 'https://github.com/kbaribeau/zztetris#readme'],
 ];

@@ -1,0 +1,20 @@
+{
+  "schema": "lst-fixed20-v1",
+  "sampledAt": "2026-12-29T19:42:13.424Z",
+  "published": "62690a3ab5dd04e5891873f02f2803e72ae0119c",
+  "sample": "Twenty distinct unsigned 32-bit OS random draws without replacement, before play. LST development only. No filtering by opening or outcome.",
+  "seeds": [
+    480506785, 163063660, 3956564124, 2354269850, 740807708, 3694784203,
+    2395256540, 2321702995, 3170029957, 4229280543, 2132731110, 2856131948,
+    130439106, 2486139319, 3204862437, 3203681269, 839960181, 762718579,
+    1443882068, 3831054694
+  ],
+  "rng": "lcg32-1664525-1013904223-labplayer-fisher-yates-shift-v1",
+  "start": "st-zero-v2 empty board and empty Hold. Unlimited swaps. Current pose, Hold, six rolling previews, public progress. No seed or hidden draws in advice.",
+  "maxLocks": 500,
+  "maxDoubles": 50,
+  "maxGameMs": 120000,
+  "maxDecisionMs": 5000,
+  "end": "First abstention, budget stop, invalid advice, top-out, T lock other than a full double, 50 full doubles, 500 locks or 120 seconds. Preserve all outcomes including zero.",
+  "metrics": "Full T-spin doubles before stop. First two scored as opener. Also report the third, three and four after opening, I quads, any other non-T clears, all locked Ts, peak pre-clear height, headroom, reason and first unsupported hand. Caps are lower bounds."
+}
