@@ -252,3 +252,42 @@ test('handoff UI transport: post-lock input retires the pending connector and ig
       true,
     );
   }));
+
+for (const visible of [true, false]) {
+  test(
+    'ST handoff: checked maintenance begins with advice ' +
+      (visible ? 'on' : 'off'),
+    () =>
+      withPage(
+        'st-lab.html',
+        { storage: { stGuideVisible: String(visible) } },
+        (g) => {
+          const { all, advice } = setup(g);
+          assert.equal(g.element('#st-phase').dataset.phase, 'maintenance');
+          assert.equal(
+            g.window.stLab.exportSession().coaching.openingPhase,
+            false,
+          );
+          assert.equal(g.element('#st-status').hidden, !visible);
+          assert.equal(
+            g.element('#st-target').children.length,
+            visible ? 4 : 0,
+          );
+          assert.equal(
+            g
+              .element('#st-phase-indicator')
+              .classList.contains('advice-hidden'),
+            !visible,
+          );
+          const current = clone(g.window.stLab.obligationContext),
+            count = all.length;
+          if (!visible) g.click('#st-toggle');
+          g.advance(40);
+          assert.equal(all.length, count);
+          assert.deepEqual(clone(g.window.stLab.obligationContext), current);
+          assert.deepEqual(clone(g.window.stLab.result.target), advice.target);
+          assert.equal(g.element('#st-target').children.length, 4);
+        },
+      ),
+  );
+}

@@ -71,11 +71,11 @@
     // Reset preserves cleanup-before-cap, not ordinary cap urgency on every filler.
     const cleanupCache = new WeakMap();
     function cleanupAvailable(state, allowHold) {
-      const key = allowHold !== false;
+      const key = R.movementKey(allowHold !== false);
       if (cleanupCache.get(state)?.has(key))
         return cleanupCache.get(state).get(key);
       const starts = [state];
-      if (key) {
+      if (allowHold !== false) {
         let held = state;
         for (let i = 0; i < 2; i++) {
           const next = R.move(held, 'HOLD');

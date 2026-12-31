@@ -282,11 +282,14 @@ for (const type of ['S', 'L'])
           ids,
         );
         badge(g, id, status, ids.length > 0);
-        if (ids.length)
-          assert.equal(
-            g.window.getComputedStyle(g.element('#' + id)).color,
-            'rgb(221, 190, 255)',
-          );
+        if (ids.length) {
+          const color = () =>
+            g.window.getComputedStyle(g.element('#' + id)).color;
+          assert.equal(color(), 'rgb(170, 170, 170)');
+          g.click('#st-toggle');
+          assert.equal(color(), 'rgb(221, 190, 255)');
+          g.click('#st-toggle');
+        }
       };
       check([], 'none-observed');
       g.window.stLab.act('HOLD');
@@ -334,9 +337,6 @@ for (const type of ['S', 'L'])
     }));
 test('resource badges: advice hidden, hypothetical worker allocations, stale/error results never replace actual history', () =>
   withPage('st-lab.html', hidden, (g) => {
-    play(g, 1, 24);
-    const state = g.snapshot(),
-      facts = clone(g.window.stLab.resources);
     const all = [];
     g.window.Worker = class {
       constructor() {
@@ -363,6 +363,9 @@ test('resource badges: advice hidden, hypothetical worker allocations, stale/err
         });
       }
     };
+    play(g, 1, 24);
+    const state = g.snapshot(),
+      facts = clone(g.window.stLab.resources);
     g.click('#st-toggle');
     g.advance(40);
     const stale = all.at(-1);

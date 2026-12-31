@@ -34,9 +34,7 @@ function workerFailure(error, stage) {
       stage,
       diagnosticBuild: 'st-worker-diagnostics-2026-11-08-v1',
       assetVersion:
-        typeof STCoachConfig !== 'undefined'
-          ? STCoachConfig.ASSET_VERSION
-          : 'unknown',
+        /[?&]v=([a-zA-Z0-9_-]+)(?:&|$)/.exec(assetQuery)?.[1] ?? 'unknown',
       startupDiagnostic: !diagnosticRequest,
     });
   } catch (postError) {
@@ -126,11 +124,16 @@ self.onmessage = ({ data }) => {
     options.timeMs ??= STCoachConfig.SEARCH_TIME_MS;
     options.maxNodes ??= STCoachConfig.SEARCH_MAX_NODES;
     options.deadline = Date.now() + options.timeMs;
-    const result = STPlanner.decide(data.observation, {
-      ...options,
-      previous: data.previous,
-      commitment: data.commitment,
-    });
+    // All strategy data (including retained plans and identities) is canonical.
+    // Only the projection of the native movement rules differs.
+    const decide = () =>
+      STPlanner.decide(data.observation, {
+        ...options,
+        previous: data.previous,
+        commitment: data.commitment,
+      });
+    const result =
+      data.mirrored === true ? STRules.withCoordinates(true, decide) : decide();
     self.postMessage({
       type: trace ? 'exploration' : 'result',
       id: data.id,

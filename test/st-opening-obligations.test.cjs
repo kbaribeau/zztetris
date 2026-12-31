@@ -854,3 +854,83 @@ test('projected opening accounts: synthetic Reset T uses a separate codec and di
   assert.equal(lock(actual, 'T', 91, { bag: null }).state.reset.remaining, 1);
   assert.deepEqual(root, saved);
 });
+
+function deferred(t = 1, z = 0) {
+  // As in the lost-roof control, reuse a real cap clear as a component
+  // transaction. Supply explicit counters here, not a second claimed deal.
+  const before = trial(1, 14),
+    after = trial(1, 15),
+    state = copy(before.state);
+  state.profile.before = { t, z, checkpoint: false };
+  state.opening.imbalance = 0;
+  return lock(state, 'T', before.inventory.active.id, {
+    bag: before.inventory.active.bag,
+    event: after.position.lastEvent,
+    before: before.position.board,
+    after: after.position.board,
+  }).state;
+}
+
+test('early double: the required Z can come before or after the last T, but an extra Z spends once', () => {
+  for (const order of ['ZT', 'TZ', 'ZZT']) {
+    let state = deferred();
+    assert.deepEqual(O.resolve(state).openingAllocation, {
+      status: 'pending',
+      requiredNonRightT: 1,
+      requiredNonRightZ: 1,
+    });
+    assert.equal(state.z.remaining, null);
+    const effects = [];
+    for (const [i, p] of [...order].entries()) {
+      const r = lock(state, p, 100 + i);
+      state = O.importState(O.exportState(r.state));
+      effects.push(...r.effects.map((e) => e.status));
+      if (i < order.length - 1) assert.equal(state.z.remaining, null);
+    }
+    assert.equal(state.z.remaining, order === 'ZZT' ? 0 : 1);
+    assert.equal(effects.filter((s) => s === 'opening-Z-paid').length, 1);
+    assert.equal(effects.filter((s) => s === 'opening-T-paid').length, 1);
+    assert.equal(effects.includes('optional-Z-debited'), order === 'ZZT');
+    assert.equal(state.thirdTWindow, false);
+    assert.equal(
+      O.checklist(state).every((c) => c.complete),
+      true,
+    );
+    assert.equal(lock(state, 'T', 200).state.profile.departure, true);
+  }
+});
+
+test('early double: retain current quality, Center, S/L and Reset checks after deferred Ts', () => {
+  const pending = deferred(0, 1);
+  const t1 = lock(pending, 'T', 100).state;
+  assert.equal(t1.opening.remaining, 1);
+  assert.equal(t1.z.remaining, null);
+  const held = lock(t1, 'T', 101, {
+    sl: { ...clearSL(), hangingS: { status: 'hanging' } },
+  }).state;
+  assert.equal(held.opening.kind, 'quality');
+  assert.equal(held.z.remaining, null);
+  assert.equal(lock(held, 'J', 102).state.z.remaining, 1);
+  const unbalanced = lock(t1, 'S', 101).state;
+  assert.equal(lock(unbalanced, 'T', 102).state.z.remaining, null);
+  const invalid = lock(t1, 'J', 101, {
+    centerEffects: [{ status: 'debt-invalidated' }],
+  }).state;
+  const paid = lock(invalid, 'T', 102).state;
+  assert.equal(
+    O.checklist(paid).every((c) => c.complete),
+    true,
+  );
+  assert.equal(paid.qualityCandidate, false);
+  assert.equal(lock(paid, 'J', 103).state.z.remaining, null);
+  const reset = lock(t1, 'T', 101, { handoff: true });
+  assert.equal(reset.state.reset.status, 'active');
+  assert.equal(reset.state.opening.remaining, 1);
+  assert.equal(reset.state.z.remaining, null);
+  assert.ok(!reset.effects.some((e) => e.status === 'opening-T-paid'));
+  assert.throws(() => O.importState({ ...t1, known: false }));
+  assert.throws(() => O.importState({ ...t1, firstTsd: false }));
+  assert.throws(() =>
+    O.importState({ ...t1, opening: { ...t1.opening, remaining: 0 } }),
+  );
+});

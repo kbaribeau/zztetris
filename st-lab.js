@@ -2,12 +2,33 @@
  * enter a planning request. Other practice pages retain their original engines. */
 'use strict';
 (() => {
+  // The loader fetched this script using the generated content hash.
+  // Forward only that token and the existing delivery-recovery flag.
+  const asset = new URL(document.currentScript.src).searchParams;
+  const version = asset.get('v');
+  if (!version) throw new Error('ST asset version missing');
   const workerURL =
     'st-worker.js?v=' +
-    encodeURIComponent(STCoachConfig.ASSET_VERSION) +
-    (window.stLabRecoveredAssetDelivery ? '&st-retry=1' : '');
+    encodeURIComponent(version) +
+    (window.stLabRecoveredAssetDelivery || asset.get('st-retry') === '1'
+      ? '&st-retry=1'
+      : '');
   const $ = (id) => document.getElementById(id);
   const clone = (value) => JSON.parse(JSON.stringify(value));
+  // Keep the complete position, continuations, accounting and undo in one
+  // strategy frame. Every UI and worker callback enters it synchronously.
+  let mirrored = false;
+  const inFrame =
+    (fn) =>
+    (...args) =>
+      STRules.withCoordinates(mirrored, () => fn(...args));
+  const physical = (s) => (mirrored ? STMirror.position(s) : s);
+  const explain = (text) => (mirrored ? STMirror.message(text) : text);
+  const freshPose = inFrame((type) => STRules.spawn(type));
+  const snapshot = () =>
+    mirrored
+      ? { ...physical(observation()), orientation: 'mirrored' }
+      : observation();
   const diagnostic = (error, context) =>
     window.STDiagnostics?.report(error, {
       pageBuild: 'st-lab-diagnostics-2026-11-08-v1',
@@ -303,7 +324,9 @@
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = `${source.label} · ${source.section}`;
-      link.title = source.scope;
+      link.title = mirrored
+        ? 'Source diagrams show the normal orientation. ' + source.scope
+        : source.scope;
       item.append(link);
       list.append(item);
     }
@@ -358,7 +381,10 @@
     if (!event?.target) return false;
     const a = event.target,
       b = candidate.target;
-    return ['type', 'x', 'y', 'rotation'].every((key) => a[key] === b[key]);
+    return (
+      ['type', 'x', 'y', 'rotation'].every((key) => a[key] === b[key]) &&
+      (!mirrored || STMirror.verified(observation(), candidate))
+    );
   }
   // Both paths use the same public decision context. Capture has its own worker
   // and never installs advice, resource facts or gameplay state.
@@ -366,6 +392,7 @@
     return {
       type,
       id,
+      ...(mirrored ? { mirrored: true } : {}),
       observation: observation(),
       previous: previous ? clone(previous) : null,
       commitment: commitment ? clone(commitment) : null,
@@ -405,6 +432,7 @@
     if (message) setText($('st-explore-status'), message);
   }
   function previewBoard(board, label) {
+    if (mirrored && Array.isArray(board)) board = STMirror.board(board);
     const box = document.createElement('figure'),
       caption = document.createElement('figcaption'),
       grid = document.createElement('div');
@@ -448,7 +476,7 @@
       shownCount += shown.length;
       setText(
         $('st-explore-status'),
-        `Frozen revision ${snapshot.revision} · ${summary.status || 'Capture complete'}${summary.reason ? ' · ' + summary.reason : ''}. Showing ${shownCount} of ${events.length} captured events${trace?.truncated ? ' (trace limit reached)' : ''}.`,
+        `Frozen revision ${snapshot.revision} · ${summary.status || 'Capture complete'}${summary.reason ? ' · ' + explain(summary.reason) : ''}. Showing ${shownCount} of ${events.length} captured events${trace?.truncated ? ' (trace limit reached)' : ''}.`,
       );
       for (const event of shown) {
         const entry = document.createElement('details'),
@@ -459,6 +487,7 @@
                 (step) => step?.event?.target?.type || step?.event?.type || '',
               )
               .filter((piece) => /^[IJLOSTZ]$/.test(piece))
+              .map((piece) => (mirrored ? STMirror.piece(piece) : piece))
               .join(' → ')
           : '';
         title.textContent = `${event.id ?? ''} ${event.scope || 'search'}${event.searchId !== undefined ? ' · search ' + event.searchId : ''} · ${event.kind || 'event'}${event.depth !== undefined ? ' · depth ' + event.depth : ''}${event.outcome ? ' · ' + String(event.outcome) : ''}${pieces ? ' · ' + pieces : ''}`;
@@ -478,10 +507,7 @@
             const context = document.createElement('pre');
             context.textContent = JSON.stringify(
               {
-                active: root.observation.active,
-                hold: root.observation.hold,
-                queue: root.observation.queue,
-                canHold: root.observation.canHold,
+                ...explorerHand(root.observation),
               },
               null,
               2,
@@ -496,7 +522,9 @@
               ),
             );
           const detail = document.createElement('pre');
-          detail.textContent = JSON.stringify(event, null, 2);
+          detail.textContent =
+            (mirrored ? 'Raw trace in canonical ST coordinates\n' : '') +
+            JSON.stringify(event, null, 2);
           entry.append(detail);
         });
         list.insertBefore(entry, detail);
@@ -507,12 +535,18 @@
     const detail = document.createElement('details'),
       title = document.createElement('summary'),
       pre = document.createElement('pre');
-    title.textContent = 'Capture summary and scope';
+    title.textContent = mirrored
+      ? 'Capture summary and scope (canonical ST coordinates)'
+      : 'Capture summary and scope';
     pre.textContent = JSON.stringify({ ...trace, events: undefined }, null, 2);
     detail.append(title, pre);
     list.append(detail);
     more.onclick = appendPage;
     appendPage();
+  }
+  function explorerHand(position) {
+    const { active, hold, queue, canHold } = physical(position);
+    return { active, hold, queue, canHold };
   }
   function captureExploration() {
     if (explorerWorker) return;
@@ -542,10 +576,7 @@
     const context = document.createElement('pre');
     context.textContent = JSON.stringify(
       {
-        active: snapshot.active,
-        hold: snapshot.hold,
-        queue: snapshot.queue,
-        canHold: snapshot.canHold,
+        ...explorerHand(snapshot),
       },
       null,
       2,
@@ -635,12 +666,7 @@
     );
     cancel();
     if (!retain) result = null;
-    if (!TrainingSettings.guideVisible) {
-      coachStatus = 'hidden';
-      coachMessage = '';
-      render();
-      return;
-    }
+    // Hiding advice is display-only: the worker still verifies opening handoff.
     if (state.topOut) {
       coachStatus = 'top-out';
       coachMessage =
@@ -687,7 +713,7 @@
         };
         const activeWorker = new Worker(workerURL);
         worker = activeWorker;
-        activeWorker.onmessage = ({ data }) => {
+        activeWorker.onmessage = inFrame(({ data }) => {
           if (worker !== activeWorker || currentRevision !== state.revision)
             return;
           const startupError =
@@ -855,7 +881,7 @@
               });
             }
           }
-        };
+        });
         activeWorker.onerror = (event) => {
           if (worker !== activeWorker) return;
           diagnostic(workerFailure(event), {
@@ -952,7 +978,10 @@
     if (added.length && frontier) state = { ...state, bag: frontier };
     return added;
   }
-  function resetState(
+  function resetState(...args) {
+    return inFrame(startGame)(...args);
+  }
+  function startGame(
     input,
     {
       tail = [],
@@ -1049,7 +1078,21 @@
     if (!fixture) throw new Error('Unknown fixture');
     selectedId = id;
     $('st-fixture').value = id;
-    const input = fixture.observation || fixture.state;
+    const input = clone(fixture.observation || fixture.state);
+    // A fixture at spawn means actual spawn, not its geometric reflection.
+    // Hand-placed mid-move poses keep their exact position and kick evidence.
+    const active = input.active;
+    if (
+      mirrored &&
+      active &&
+      !active.lastRotation &&
+      active.rotation === 0 &&
+      active.x === STRules.PROFILE.spawn.x &&
+      active.y === STRules.PROFILE.spawn.y
+    ) {
+      input.active = freshPose(active.type);
+      if (!STRules.fits(input.board, input.active)) input.topOut = true;
+    }
     resetState(input, {
       tail: fixture.future || [],
       note:
@@ -1067,7 +1110,7 @@
       {
         rules: profile,
         board: STRules.emptyBoard(),
-        active: { type: active, x: 3, y: 17, rotation: 0, lastRotation: null },
+        active: freshPose(active),
         hold: null,
         canHold: true,
         queue: initial,
@@ -1167,7 +1210,8 @@
     requestPlan();
     render();
   }
-  function act(action) {
+  const act = inFrame((input) => {
+    const action = mirrored ? STMirror.action(input) : input;
     importRequest++;
     try {
       if (action === 'UNDO') {
@@ -1185,7 +1229,9 @@
       if (!state.active) return;
       const beforeAction = observation(),
         beforeLock = action === 'HD' ? beforeAction : null;
-      const next = STRules.move(state, action);
+      const next = mirrored
+        ? STMirror.play(state, input)
+        : STRules.move(state, action);
       if (next === state) return;
       if (action !== 'HD') pendingHandoffRecovery = null;
       if (!turnStart) {
@@ -1340,13 +1386,14 @@
               planContinuity: STPlanContinuity.exportState(planContinuity),
             })
           : null;
-      if (advanced) {
+      const retain = Boolean(advanced && (!mirrored || safeTarget(advanced)));
+      if (retain) {
         result = advanced;
         previous = advanced;
         coachMessage = advanced.reason;
         coachStatus = advanced.status;
       }
-      requestPlan({ retain: Boolean(advanced) });
+      requestPlan({ retain });
       render();
     } catch (error) {
       diagnostic(error, {
@@ -1388,7 +1435,7 @@
       }
       throw error;
     }
-  }
+  });
   const paintCell = LabPlayer.paintCell;
   function miniature(id, types) {
     LabPlayer.miniature($(id), types, STRules);
@@ -1424,14 +1471,26 @@
     if (count !== null) label += `; confirmed count: ${count}`;
     if (uncertain > 0)
       label += `; unresolved accommodation: ${uncertain}${anonymous > 0 ? `; anonymous count: ${anonymous}` : ''}`;
-    const detail = `${terminal ? 'Game ended; historical facts only. ' : ''}${label}. ${reason} Actual observed allocation, not a planned continuation.`;
+    label = explain(label);
+    const detail = `${terminal ? 'Game ended; historical facts only. ' : ''}${label}. ${explain(reason)} Actual observed allocation, not a planned continuation.`;
     if (badge.getAttribute('aria-label') !== label)
       badge.setAttribute('aria-label', label);
     setText($(id + '-detail'), detail);
   }
   function render() {
     if (!state) return;
+    $('st-mirror').checked = mirrored;
+    $('st-mirror').closest('main').classList.toggle('st-mirrored', mirrored);
+    setText(
+      $('st-orientation'),
+      mirrored
+        ? 'Mirrored ST · Score on the left. Controls stay the same. Switching sides starts a new game.'
+        : 'Normal ST · Score on the right. Switching sides starts a new game.',
+    );
+    setText($('st-hanging-s-name'), explain('Hanging S'));
+    setText($('st-hanging-l-name'), explain('Hanging L'));
     const visible = TrainingSettings.guideVisible;
+    $('st-phase-indicator').classList.toggle('advice-hidden', !visible);
     // This names the session's coaching path, not search success or a local
     // scoring-wall phase. Reset progress includes qualifying actual player placements.
     const resetting = resources().reset?.status === 'active';
@@ -1452,9 +1511,10 @@
               ? obligationContext.state.account
               : null,
           )
-            .map(
-              (item) =>
+            .map((item) =>
+              explain(
                 `${item.complete ? '✅' : '❌'} ${item.label}${item.progress ? ' (' + item.progress + ')' : ''}`,
+              ),
             )
             .join('\n')
         : 'Coaching session, not a Reset classifier or resource allowance.',
@@ -1488,7 +1548,7 @@
     $('st-status').hidden = !visible;
     $('st-diagnostics').hidden = !visible;
     if (visible) {
-      setText($('st-status'), `${coachMessage}`);
+      setText($('st-status'), explain(`${coachMessage}`));
       $('st-status').dataset.result = coachStatus;
     }
     renderSources(visible);
@@ -1533,7 +1593,9 @@
       openingPending = Boolean(
         account?.known &&
         !z.baseline &&
-        ['allocation', 'quality'].includes(account.opening?.kind) &&
+        (['allocation', 'quality'].includes(account.opening?.kind) ||
+          (account.opening?.kind === 'deferred-t' &&
+            !account.opening.qualityLost)) &&
         !currentResources.profileLost &&
         currentResources.reset?.status !== 'active' &&
         pendingSpend !== null,
@@ -1545,9 +1607,11 @@
           : z.status;
     setText(
       $('st-extra-z-name'),
-      openingPending
-        ? `Z · ${pendingSpend > 0 ? '−' + pendingSpend : '…'}`
-        : 'Extra Z',
+      explain(
+        openingPending
+          ? `Z · ${pendingSpend > 0 ? '−' + pendingSpend : '…'}`
+          : 'Extra Z',
+      ),
     );
     const zLabel = openingPending
       ? `Opening allowance pending${
@@ -1626,18 +1690,28 @@
       : 'unknown';
     setText(
       $('st-resource-summary'),
-      `${currentResources.terminal ? 'Game ended; historical facts only. ' : ''}Hanging S: ${sLabel}. Hanging L: ${lLabel}. Extra Z: ${zLabel}. Observed Center partners: ${centerLabel}. Unclassified S/L accommodation: ${s.unclassifiedCount ?? '?'}/${l.unclassifiedCount ?? '?'}; anonymous counts do not name pieces. These are diagnostics, not placement instructions.`,
+      explain(
+        `${currentResources.terminal ? 'Game ended; historical facts only. ' : ''}Hanging S: ${sLabel}. Hanging L: ${lLabel}. Extra Z: ${zLabel}. Observed Center partners: ${centerLabel}. Unclassified S/L accommodation: ${s.unclassifiedCount ?? '?'}/${l.unclassifiedCount ?? '?'}; anonymous counts do not name pieces. These are diagnostics, not placement instructions.`,
+      ),
     );
     setText(
       $('st-reset-summary'),
-      currentResources.reset?.status === 'active'
-        ? `Reset: ${currentResources.reset.progress} of 2 Left T placements completed. Remaining non-Right Z balance: ${z.remaining ?? 'unknown'}.`
-        : `Current Reset: ${currentResources.reset?.status ?? 'unavailable'}.`,
+      explain(
+        currentResources.reset?.status === 'active'
+          ? `Reset: ${currentResources.reset.progress} of 2 Left T placements completed. Remaining non-Right Z balance: ${z.remaining ?? 'unknown'}.`
+          : `Current Reset: ${currentResources.reset?.status ?? 'unavailable'}.`,
+      ),
     );
     setText(
       $('st-diagnostic-text'),
       JSON.stringify(
         {
+          ...(mirrored
+            ? {
+                coordinates:
+                  'Canonical ST strategy • left and right reversed on the playable board.',
+              }
+            : {}),
           status: coachStatus,
           revision: state.revision,
           resources: currentResources,
@@ -1666,6 +1740,13 @@
         2,
       ),
     );
+    draw(
+      physical(state),
+      mirrored ? STMirror.pose(result?.target) : result?.target,
+      visible,
+    );
+  }
+  function draw(state, adviceTarget, visible) {
     context.clearRect(0, 0, 200, 440);
     state.board.forEach((row, y) => {
       if (y < 18) return;
@@ -1717,8 +1798,8 @@
     );
     const target = $('st-target');
     target.replaceChildren();
-    if (visible && result?.target) {
-      for (const [x, y] of STRules.cells(result.target)) {
+    if (visible && adviceTarget) {
+      for (const [x, y] of STRules.cells(adviceTarget)) {
         if (y < 18) continue;
         const rect = document.createElementNS(
           'http://www.w3.org/2000/svg',
@@ -1747,7 +1828,6 @@
   }
   function toggle() {
     TrainingSettings.setGuideVisible(!TrainingSettings.guideVisible);
-    requestPlan();
   }
   document.addEventListener('keydown', (event) => {
     if (
@@ -1778,13 +1858,7 @@
           active = initial.shift();
         const input = {
           ...clone(origin.input),
-          active: {
-            type: active,
-            x: 3,
-            y: 17,
-            rotation: 0,
-            lastRotation: null,
-          },
+          active: freshPose(active),
           queue: initial,
           streamCursor: 1,
           topOut: false,
@@ -1819,7 +1893,7 @@
     stopExplorer('Capture cancelled.');
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'stGuideVisible' || event.key === null) requestPlan();
+    if (event.key === 'stGuideVisible' || event.key === null) render();
     else if (event.key === 'bagBoundaries') render();
   });
   document.querySelectorAll('.lab-phase [tabindex]').forEach((badge) => {
@@ -1858,12 +1932,40 @@
       button.blur();
     }),
   );
+  $('st-mirror').addEventListener('change', () => {
+    const control = $('st-mirror'),
+      next = control.checked;
+    control.blur();
+    if (next === mirrored) return;
+    const imported = selectedId === null;
+    stopRepeating();
+    if (
+      (turnStart || lockCount || imported) &&
+      !window.confirm(
+        'Switch sides and start a new game? Your current position and Undo history will be lost.',
+      )
+    ) {
+      control.checked = mirrored;
+      return;
+    }
+    mirrored = next;
+    if (imported) chooseMode('empty', { persist: false });
+    else if (origin.options.random) {
+      // A side switch reuses the public starting bag. Later bags are fresh,
+      // just as they are when the player presses Restart.
+      const start = clone(origin.input);
+      start.active = freshPose(start.active.type);
+      resetState(start, origin.options);
+    } else loadFixture(selectedId);
+    importStatus('');
+  });
   $('st-fixture').addEventListener('change', () => {
     chooseMode($('st-fixture').value);
     $('st-fixture').blur();
   });
   function exportSession() {
     return STSession.create(observation(), {
+      mirrored,
       replay: replayTape,
       obligationContext,
       planContinuity: STPlanContinuity.exportState(planContinuity),
@@ -1884,6 +1986,10 @@
     // Normalize before mutation: Reset must restore the current checkpoint,
     // not an older envelope or discarded executable certificates.
     const envelope = STSession.create(prepared.state, prepared);
+    mirrored = prepared.mirrored === true;
+    return inFrame(restoreSession)(prepared, tail, restarting, envelope);
+  }
+  function restoreSession(prepared, tail, restarting, envelope) {
     // All current-shape and candidate checks have completed before touching the live
     // controller. Worker identity guards, not revision uniqueness, reject old replies.
     cancel();
@@ -1993,10 +2099,7 @@
     }
   });
   $('st-export').addEventListener('click', () => {
-    downloadJSON(
-      { ...observation(), suggestedFileName },
-      'st-lab-snapshot.json',
-    );
+    downloadJSON({ ...snapshot(), suggestedFileName }, 'st-lab-snapshot.json');
     importStatus(
       'Download requested for the visible snapshot; hidden future was excluded.',
     );
@@ -2018,6 +2121,11 @@
         installSession(prepared);
         return;
       }
+      if (
+        input?.orientation !== undefined &&
+        !['normal', 'mirrored'].includes(input.orientation)
+      )
+        throw Error('Unsupported ST snapshot orientation.');
       const errors = STRules.validate(input);
       if (errors.length) throw new Error(errors.join('; '));
       if (input.queue.length > 6)
@@ -2040,11 +2148,18 @@
         if (bagErrors.length) throw new Error(bagErrors.join('; '));
         clean.bag = input.bag;
       }
-      resetState(clean, {
+      const side = input.orientation === 'mirrored';
+      const start = side ? STMirror.position(clean) : clean;
+      const opening = STRules.withCoordinates(
+        side,
+        () => STPlanner.startOpeningSession(start).active,
+      );
+      mirrored = side;
+      resetState(start, {
         replayBoundary: 'import',
         suggestedFileName: input.suggestedFileName,
         counterLabel: 'Lines since import',
-        opening: STPlanner.startOpeningSession(clean).active,
+        opening,
         note: 'Imported visible snapshot. Missing bag history remains unknown; preview is finite.',
       });
       selectedId = null;
@@ -2263,10 +2378,14 @@
     render,
     act,
     loadFixture,
-    snapshot: () => clone(observation()),
+    snapshot: () => clone(snapshot()),
+    get mirrored() {
+      return mirrored;
+    },
     exportSession: () => clone(exportSession()),
     get publicInventory() {
-      return STPublicInventory.exportState(obligationContext.inventory);
+      const value = STPublicInventory.exportState(obligationContext.inventory);
+      return mirrored ? STMirror.inventory(value) : value;
     },
     get obligationContext() {
       return STObligationContext.exportState(obligationContext);
@@ -2283,7 +2402,7 @@
       return resources();
     },
     get result() {
-      return result ? clone(result) : null;
+      return result ? clone(mirrored ? STMirror.advice(result) : result) : null;
     },
   });
   let savedMode;

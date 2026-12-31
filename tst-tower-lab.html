@@ -13,7 +13,9 @@
     <nav class="app-nav" aria-label="Main navigation"></nav>
     <header>
       <h1>TST Tower Lab</h1>
-      <p>Build the tower on the left. Fill on the right.</p>
+      <p id="tst-orientation">
+        Build the tower on the left. Fill on the right.
+      </p>
     </header>
     <main>
       <div class="lab-field-scroll">
@@ -82,6 +84,15 @@
               Advice ON
             </button>
           </div>
+          <label class="st-mirror-control">
+            <input
+              type="checkbox"
+              id="tst-mirror"
+              aria-describedby="tst-orientation session-note"
+              autocomplete="off"
+            />
+            Mirror TST Tower
+          </label>
           <div class="lab-buttons" role="group" aria-label="Practice session">
             <button type="button" id="undo" disabled>Undo</button>
             <button type="button" id="new" aria-describedby="session-note">
@@ -120,11 +131,14 @@
       </p>
       <p class="lab-note" id="session-note">
         The Restart button keeps the first seven pieces and reshuffles later
-        bags. Use New game or the Restart key for a fresh first bag.
+        bags. Switching sides reflects the deal (J ↔ L and S ↔ Z) and restarts
+        it after play. Use New game or the Restart key for a fresh first bag.
       </p>
       <p class="lab-note">Change key bindings in Game Settings.</p>
     </main>
     <script src="st-rules.js"></script>
+    <script src="st-bag.js"></script>
+    <script src="st-mirror.js"></script>
     <script src="st-binding.js"></script>
     <script src="lab-player.js"></script>
     <script src="infinite-tst-random.js"></script>

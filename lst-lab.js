@@ -1,6 +1,12 @@
 /* LST Lab. The player owns the game and can keep playing without advice. */
 (function (root) {
   'use strict';
+  const version = new URL(document.currentScript.src).searchParams.get('v');
+  // An older cached page has no token. Use its own coach for that page
+  // instead of asking a separately cached, unversioned worker.
+  const workerURL = version
+    ? 'lst-worker.js?v=' + encodeURIComponent(version)
+    : null;
   const $ = (id) => document.getElementById(id),
     R = root.STRules,
     C = root.LstCoach,
@@ -240,12 +246,16 @@
     if (!pending || id !== serial) return;
     const request = C.request(game.state, game.score);
     try {
-      if (typeof Worker !== 'function' || location.protocol === 'file:') {
+      if (
+        !workerURL ||
+        typeof Worker !== 'function' ||
+        location.protocol === 'file:'
+      ) {
         finish(id, C.decide(request.state, request.progress));
         return;
       }
       if (!worker) {
-        const current = new Worker('lst-worker.js');
+        const current = new Worker(workerURL);
         current.onmessage = ({ data }) => finish(data.id, data.advice);
         current.onerror = () => {
           if (current === worker) fail(serial, 'error');

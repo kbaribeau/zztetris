@@ -112,3 +112,27 @@ test('PC policy replay rejects a legal but unchosen control sequence that native
   );
   assert.throws(() => E.verifyEpisode(r, 1), /coach actions/);
 });
+
+test('PC policy audit rejects forged hypothetical coverage or a falsely claimed setup switch', () => {
+  for (const field of [
+    'setupLower',
+    'setupOriginalUpper',
+    'setupUnknown',
+    'setupSwitch',
+    'conditionalCases',
+    'conditionalActivated',
+  ]) {
+    const r = fixture(),
+      step = r.trace.find((t) => t.work.setupCases > 0);
+    assert(step);
+    step.work[field] =
+      typeof step.work[field] === 'boolean'
+        ? !step.work[field]
+        : step.work[field] + 1;
+    assert.equal(
+      E.verifyEpisode(r, 1, { policyReplay: false }).policyReplay,
+      'not-run',
+    );
+    assert.throws(() => E.verifyEpisode(r, 1), /coach work\/proof/);
+  }
+});

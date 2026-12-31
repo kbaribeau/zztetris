@@ -2,10 +2,11 @@
 (function (root, factory) {
   const api = factory(
     typeof module === 'object' ? require('./st-rules.js') : root.STRules,
+    typeof module === 'object' ? require('./st-mirror.js') : root.STMirror,
   );
   if (typeof module === 'object') module.exports = api;
   else root.TstRandom = api;
-})(globalThis, function (R) {
+})(globalThis, function (R, M) {
   'use strict';
   const limits = Object.freeze({
     maxDepth: 7,
@@ -371,7 +372,7 @@
   const samePose = (a, b) =>
     ['x', 'y', 'rotation', 'type'].every((k) => a?.[k] === b?.[k]);
   const full = (e) => e.type === 'T' && e.spin === 'full' && e.lines === 3;
-  function validates(state, advice, expectedSpin) {
+  function validates(state, advice, expectedSpin, mirrored = false) {
     if (
       R.validate(state).length ||
       state.rules !== R.PROFILE.id ||
@@ -385,6 +386,7 @@
       !['supply', 'tower', 'spin'].includes(advice.role)
     )
       return false;
+    const tower = ([x]) => (mirrored ? x >= 6 : x < 4);
     const r = R.replay(state, advice.actions),
       e = r.events[0];
     return (
@@ -396,20 +398,53 @@
       e.lines === advice.lines &&
       (expectedSpin === undefined || e.spin === expectedSpin) &&
       (advice.role === 'spin' ? full(e) : e.lines === 0) &&
-      (advice.role === 'supply'
-        ? e.cells.every(([x]) => x >= 4)
-        : e.cells.some(([x]) => x < 4))
+      (advice.role === 'supply' ? !e.cells.some(tower) : e.cells.some(tower))
     );
   }
-  function decide(input, triples = 0) {
-    return recommend(input, triples);
+  // The beam forecasts geometry in one left-tower frame. Only this turn's
+  // route is certified: project the native spawn and kick order into search,
+  // then require the translated controls to work on the physical board.
+  function physical(input, triples, mirrored, turn, action) {
+    if (!mirrored) return recommend(input, triples, turn, action);
+    if (R.validate(input).length) return recommend(input, triples);
+    const { board, active, hold, canHold, queue, rules, topOut } = input;
+    const state = R.createState({
+      board,
+      active,
+      hold,
+      canHold,
+      queue,
+      rules,
+      topOut,
+    });
+    const view = M.position(state);
+    const plan = R.withCoordinates(true, () =>
+      recommend(view, triples, turn, M.action(action)),
+    );
+    if (plan.kind !== 'supported') return plan;
+    const advice = {
+      ...plan,
+      target: M.pose(plan.target),
+      actions: plan.actions.map(M.action),
+      label: M.message(plan.label),
+    };
+    if (validates(state, advice, undefined, true)) return advice;
+    if (turn) turn.goal = null;
+    return {
+      kind: 'abstain',
+      reason: 'No move verified from here. You can keep playing manually.',
+      work: plan.work,
+    };
+  }
+  function decide(input, triples = 0, mirrored = false) {
+    return physical(input, triples, mirrored);
   }
 
   // A page owns this preference for just one piece. Do not carry it over a
   // lock, Undo or reset. The ordinary empty-board coach has no preference.
-  function forTurn(triples) {
+  function forTurn(triples, mirrored = false) {
     const turn = {};
-    return (input, action) => recommend(input, triples, turn, action);
+    return (input, action) => physical(input, triples, mirrored, turn, action);
   }
 
   // Only Hold can change the inventory before a lock. An empty Hold reveals

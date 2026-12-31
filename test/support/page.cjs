@@ -6,6 +6,13 @@ const FakeTimers = require('@sinonjs/fake-timers');
 const { ALL_PAGES, ENGINE, SEED } = require('./pages.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
+const { generate } = require('../../scripts/st-asset-hash.cjs');
+const assetQueries = new Map(
+  ['st', 'lst'].map((lab) => {
+    const { page, version } = generate(undefined, lab);
+    return [page, '?v=' + version];
+  }),
+);
 const ORIGIN = 'https://zztetris.test/';
 const JQUERY =
   'https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js';
@@ -75,6 +82,7 @@ const files = [
     'six-three-coach.js',
     'six-three-simulation.js',
     'st-bag.js',
+    'st-mirror.js',
     'st-fixtures.js',
     'st-access.js',
     'st-pattern-history.js',
@@ -203,9 +211,10 @@ async function boot(
             requests.push(request.url);
             const resourceURL = new URL(request.url);
             // Permit only the shipped release token on already allowlisted local assets.
-            const releaseQuery =
-              '?v=' + require('../../st-coach-config').ASSET_VERSION;
-            const retry = resourceURL.search === releaseQuery + '&st-retry=1';
+            const releaseQuery = assetQueries.get(page);
+            const retry =
+              page === 'st-lab.html' &&
+              resourceURL.search === releaseQuery + '&st-retry=1';
             if (
               resourceURL.origin === new URL(ORIGIN).origin &&
               (resourceURL.search === releaseQuery || retry)

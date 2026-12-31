@@ -258,3 +258,150 @@ test('PC balanced setup completes the previously missed empty-board deal using p
   assert.equal(game.score.lines, 4);
   assert(C.empty(game.state.board));
 });
+
+test('PC public next-bag coverage changes only a native first move and never treats hypothetical draws as a PC proof', () => {
+  const state = R.createState({
+    board: Array(36)
+      .fill('..........')
+      .concat(['..........', '..........', '.......LOO', '.....LLLOO']),
+    active: 'I',
+    hold: 'L',
+    queue: ['S', 'Z', 'J', 'T', 'I', 'Z'],
+    streamCursor: 24,
+  });
+  const score = { ...P.zero(), locks: 22, lines: 8, pcs: 2, cycleLocks: 2 };
+  const raw = { ...state, queue: state.queue.slice() };
+  for (const key of ['seed', 'future', 'bag'])
+    Object.defineProperty(raw, key, {
+      get() {
+        throw Error('private ' + key);
+      },
+    });
+  Object.defineProperty(raw.queue, '6', {
+    get() {
+      throw Error('actual hidden draw');
+    },
+  });
+  const advice = C.decide(raw, score);
+  assert.equal(advice.setupCases, 5);
+  assert.equal(advice.setupSwitch, true);
+  assert(advice.setupLower > advice.setupOriginalUpper);
+  assert.equal(advice.projectedPC, false);
+  assert.equal(advice.proof.length, 1);
+  assert.equal(advice.proof[0].before.queue.length, 6);
+  assert.equal(advice.proof[0].after.queue.length, 5);
+  assert(C.validates(state, advice, score));
+  assert.deepEqual(advice.actions, ['R', 'R', 'R', 'HD']);
+  assert.equal(advice.setupLower, 5);
+  const replay = R.replay(state, advice.actions);
+  assert.equal(P.count(score, replay.events[0], replay.state).pcs, 2);
+});
+
+test('PC exhausted hypothetical coverage keeps the ordinary move and reports unknown cases', () => {
+  const fs = require('node:fs'),
+    vm = require('node:vm');
+  const source = fs
+    .readFileSync(require.resolve('../pc-coach'), 'utf8')
+    .replace('setupTotalAttempts: 32000000', 'setupTotalAttempts: 0');
+  assert(source.includes('setupTotalAttempts: 0'));
+  const context = { module: { exports: {} }, require: () => R };
+  vm.runInNewContext(source, context);
+  const limited = context.module.exports;
+  const state = R.createState({
+    board: Array(36)
+      .fill('..........')
+      .concat(['..........', '..........', '.......LOO', '.....LLLOO']),
+    active: 'I',
+    hold: 'L',
+    queue: ['S', 'Z', 'J', 'T', 'I', 'Z'],
+    streamCursor: 24,
+  });
+  const score = { ...P.zero(), locks: 22, lines: 8, pcs: 2, cycleLocks: 2 };
+  const ordinary = C.decide(state, score, { attempts: C.limits.attempts }),
+    actual = limited.decide(state, score);
+  assert.equal(actual.setupSwitch, false);
+  assert.equal(actual.setupUnknown, 5);
+  assert.equal(actual.setupOriginalUpper, 5);
+  assert.equal(actual.setupLower, 0);
+  assert.equal(actual.capped, true);
+  assert.deepEqual(clone(actual.actions), ordinary.actions);
+  assert.deepEqual(clone(actual.target), ordinary.target);
+  assert.equal(actual.projectedPC, false);
+});
+
+test('PC conditional finish activates only after a real matching preview and replays the whole known suffix', () => {
+  const state = R.createState({
+    board: Array(36)
+      .fill('..........')
+      .concat(['..........', '..........', '.......LOO', '.....LLLOO']),
+    active: 'I',
+    hold: 'L',
+    queue: ['S', 'Z', 'J', 'T', 'I', 'Z'],
+    streamCursor: 24,
+  });
+  const score = { ...P.zero(), locks: 22, lines: 8, pcs: 2, cycleLocks: 2 };
+  const advice = C.decide(state, score);
+  assert.equal(advice.projectedPC, false);
+  assert.equal(advice.proof.length, 1);
+  assert.equal(advice.conditionalProofs.length, 5);
+  const first = R.replay(state, advice.actions),
+    next = P.count(score, first.events[0], first.state);
+  assert.equal(
+    C.follow(first.state, next, advice),
+    null,
+    'unrevealed preview cannot select a branch',
+  );
+  const actual = clone(first.state);
+  actual.queue.push('J');
+  const retained = C.follow(actual, next, advice);
+  assert(retained);
+  assert.equal(retained.conditionalActivated, true);
+  assert.equal(retained.projectedPC, true);
+  assert.equal(retained.proof.length, 7);
+  let current = actual,
+    progress = next;
+  for (const step of retained.proof) {
+    const r = R.replay(current, step.actions);
+    assert(r.valid);
+    assert.equal(r.events.length, 1);
+    progress = P.count(progress, r.events[0], r.state);
+    current = r.state;
+  }
+  assert.equal(progress.pcs, 3);
+  assert.equal(progress.locks, 30);
+  assert.equal(progress.lines, 12);
+  assert(C.empty(current.board));
+  for (const mutate of [
+    (s) => (s.queue[5] = 'I'),
+    (s) => (s.queue[0] = 'O'),
+    (s) => (s.hold = 'T'),
+    (s) => s.streamCursor++,
+    (s) => (s.canHold = false),
+    (s) => (s.board[0] = 'X.........'),
+    (s) => s.active.x++,
+  ]) {
+    const wrong = clone(actual);
+    mutate(wrong);
+    assert.equal(C.follow(wrong, next, advice), null);
+  }
+  assert.equal(
+    C.follow(actual, { ...next, cycleLocks: next.cycleLocks + 1 }, advice),
+    null,
+  );
+  assert.equal(
+    C.follow(actual, { ...next, cycleLines: next.cycleLines + 1 }, advice),
+    null,
+  );
+  const matching = advice.conditionalProofs.findIndex(
+    (p) => p[0].before.queue.join('') === actual.queue.join(''),
+  );
+  assert(matching >= 0);
+  const corrupted = clone(advice);
+  corrupted.conditionalProofs[matching][0].actions = ['TELEPORT'];
+  assert.equal(C.follow(actual, next, corrupted), null);
+  const duplicate = clone(advice);
+  duplicate.conditionalProofs.push(
+    clone(duplicate.conditionalProofs[matching]),
+  );
+  assert.equal(C.follow(actual, next, duplicate), null);
+});

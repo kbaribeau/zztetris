@@ -162,7 +162,8 @@ test('st-lab/workers: off-main requests expose only observation and cancel stale
       oldResult = legalResult(old.message.observation);
     assert.equal(
       old.url,
-      'st-worker.js?v=' + require('../st-coach-config').ASSET_VERSION,
+      'st-worker.js?v=' +
+        require('../scripts/st-asset-hash.cjs').generate().version,
     );
     assert.equal(old.message.observation.queue.length, 6);
     assert.equal('future' in old.message.observation, false);
@@ -209,7 +210,7 @@ test('st-lab/worker safety: impossible target withheld and errors are nonfatal',
     assert.equal(g.element('#st-status').dataset.result, 'worker-error');
   }));
 
-test('st-lab/hints: key and storage hide BOTH target and explanation; worker is cancelled', () =>
+test('st-lab/hints: key and storage hide BOTH target and explanation; tracking continues', () =>
   withPage('st-lab.html', {}, (g) => {
     const ws = workers(g),
       w = ws.at(-1);
@@ -222,7 +223,11 @@ test('st-lab/hints: key and storage hide BOTH target and explanation; worker is 
     g.tap('KeyA');
     g.advance(40);
     assert.equal(g.element('#st-status').hidden, false);
+    assert.equal(ws.length, 1);
+    g.window.stLab.act('R');
+    g.advance(40);
     const pending = ws.at(-1);
+    assert.notEqual(pending, w);
     g.window.localStorage.setItem('stGuideVisible', 'false');
     g.window.dispatchEvent(
       new g.window.StorageEvent('storage', {
@@ -230,8 +235,14 @@ test('st-lab/hints: key and storage hide BOTH target and explanation; worker is 
         storageArea: g.window.localStorage,
       }),
     );
-    assert.equal(pending.terminated, true);
+    assert.equal(pending.terminated, false);
     assert.equal(g.element('#st-status').hidden, true);
+    pending.respond(legalResult(pending.message.observation));
+    assert.equal(g.element('#st-target').children.length, 0);
+    g.click('#st-toggle');
+    assert.equal(g.element('#st-target').children.length, 4);
+    assert.equal(g.window.stLab.result.revision, g.snapshot().revision);
+    assert.equal(ws.length, 2);
   }));
 
 test('st-lab/settings: saved bindings, timing and conflicting advice key respected', () => {

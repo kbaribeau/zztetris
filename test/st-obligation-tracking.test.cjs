@@ -142,6 +142,34 @@ test('current tracking: actual supplied Context facts and all accepted inputs st
     assert.deepEqual(x.monitor.health(), { status: 'ok', activeIssues: 0 });
   }
 });
+test('current tracking: early cap score and delayed T payments have authenticated effects', () => {
+  const { tape, locks } = require('./fixtures/st-early-double.json');
+  const x = player({
+    active: tape[0],
+    queue: [...tape.slice(1, 7)],
+    streamCursor: 1,
+  });
+  let i = 7;
+  const payments = [];
+  for (const row of locks)
+    for (const key of row.split(' ')) {
+      const draw = key === 'HD' || (key === 'HOLD' && !x.position.hold);
+      const r = x.act(key, draw ? [tape[i++]] : []);
+      if (r.options.effects.some((e) => e.status === 'opening-T-paid')) {
+        payments.push(x.locks);
+        const missing = copy(r);
+        missing.options.effects = missing.options.effects.filter(
+          (e) => e.status !== 'opening-T-paid',
+        );
+        assert.ok(codes(missing).includes('account-effect-mismatch'));
+      }
+    }
+  assert.deepEqual(payments, [17, 18]);
+  assert.equal(i, tape.length);
+  assert.deepEqual(x.events, []);
+  assert.deepEqual(x.monitor.health(), { status: 'ok', activeIssues: 0 });
+});
+
 test('current tracking: real known-to-unknown compaction preserves uncertainty and is not payment or a ban', () => {
   const { x, created, compacted } = compaction();
   assert.deepEqual(created.after.view.hangingL.evidence, [

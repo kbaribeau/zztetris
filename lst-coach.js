@@ -710,6 +710,50 @@
         break;
     }
   }
+  // After a double the open lip needs a roof connected to the wide stack.
+  // If the first free cell beside it is already above the tallest legal
+  // roof, the other notch can still score once but cannot rebuild this lip.
+  // A channel quad lowers both heights together. Prefer a checked route
+  // with the same first piece and immediate spin. A deeper path may
+  // already owe an O lift. Look back to the last fully settled prefix.
+  function preserveRoof(state, p, levels, work, rejected) {
+    const [lead, spin] = steps(p);
+    if (
+      spin.step.role !== 'double' ||
+      unpaid(spin) ||
+      spin.h[3] !== spin.floor + 1 ||
+      lead.prev.gap
+    )
+      return;
+    const ceiling = Math.min(20, spin.floor + (spin.zig ? 5 : 4));
+    if (spin.h[4] < ceiling || lead.prev.h[4] - 2 >= ceiling) return;
+    for (const plans of levels) {
+      if (!plans[0].prev.prev) break;
+      for (const n of plans) {
+        if (
+          n.flip !== p.flip ||
+          n.scored < p.scored ||
+          n.quads < p.quads ||
+          unpaid(n) ||
+          obstructed(n)
+        )
+          continue;
+        const [start, next] = steps(n);
+        if (
+          start.step.type !== lead.step.type ||
+          start.step.swap !== lead.step.swap ||
+          start.step.role !== 'wide' ||
+          next.step.role !== 'double' ||
+          next.h[4] !== next.floor + 2
+        )
+          continue;
+        const a = prove(state, n, work, rejected);
+        if (a) return { a, n };
+        if (work.visited >= limits.maxNativeNodes || Date.now() >= work.until)
+          return;
+      }
+    }
+  }
   // A second narrow piece does little if a wide well still blocks
   // the next spin. Trade it only for a ready slot with the next
   // narrow piece in Hold, a shoulder that survives the clear, and
@@ -900,6 +944,14 @@
           if (replacement) {
             a = replacement.a;
             p = replacement.n;
+            needs = wideNeeds(p);
+          }
+        }
+        if (!allowGap && a?.path.length === limit && a.role === 'wide') {
+          const better = preserveRoof(state, p, levels, work, rejected);
+          if (better) {
+            a = better.a;
+            p = better.n;
             needs = wideNeeds(p);
           }
         }

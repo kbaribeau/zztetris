@@ -263,15 +263,26 @@ test('st-sources/ui: movement, stale replies, toggles and storage changes cannot
       links(g).map((link) => link.href),
       [flameURL],
     );
+    // Hiding advice leaves the current recommendation intact. A late
+    // reply must not replace its source, even while the links are hidden.
+    const count = workers.length;
+    const assertCurrentSource = () => {
+      assert.equal(g.element('#st-sources').hidden, false);
+      assert.deepEqual(
+        links(g).map((link) => link.href),
+        [flameURL],
+      );
+    };
     g.tap('KeyA');
     assertSourcesCleared(g);
     fresh.respond(advice(fresh.message.observation));
     assertSourcesCleared(g);
     g.tap('KeyA');
-    assertSourcesCleared(g);
+    assertCurrentSource();
     g.advance(40);
-    workers.at(-1).respond(advice(workers.at(-1).message.observation));
-    assert.equal(links(g).length, 1);
+    assert.equal(workers.length, count);
+    old.respond(oldAdvice);
+    assertCurrentSource();
     g.window.localStorage.setItem('stGuideVisible', 'false');
     g.window.dispatchEvent(
       new g.window.StorageEvent('storage', {

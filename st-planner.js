@@ -3830,6 +3830,8 @@
         coveredRepairDebt,
         centerDebt,
         baseEstimateRank: rank[4],
+        requiresOffsetSpawn:
+          parent?.requiresOffsetSpawn || R.requiresOffsetSpawn(p.state),
         qualified: !assessment.right.slots.length,
         rootIndex,
         key: JSON.stringify(path[0].target) + ':' + holdCount(path[0]),
@@ -3857,6 +3859,17 @@
       spreadHistory = false,
       routeFirst = false,
     ) {
+      // An offset-only spawn can add extra roots that crowd the canonical
+      // frontier out of a bounded search. Prefer the same expansion order
+      // only when the ordinary diversity rules still fill every seat. All
+      // native candidates stay eligible for scoring and certification.
+      if (nodes.length > width && nodes.some((n) => n.requiresOffsetSpawn)) {
+        const aligned = nodes.filter((n) => !n.requiresOffsetSpawn);
+        if (aligned.length >= width) {
+          const beam = diversify(aligned, width, spreadHistory, routeFirst);
+          if (beam.length === width) return beam;
+        }
+      }
       const sorted = [...nodes].sort(
           (a, b) =>
             (routeFirst && LR.compare(a.leftRoutes, b.leftRoutes)) ||
@@ -16308,9 +16321,138 @@
     // result as a certificate. No supported-search budget is reserved or enlarged.
     const riskRootCollector = Symbol('risk-root-collector');
     // A local maintenance admission is deliberately NOT a continuation certificate.
-    // Only canonical Right Z caps and actual full Right TSDs use this lane. Existing
-    // obligations survive through the ordinary factual reducer; no repair search,
-    // future piece assumption, serialized claim or unknown-history credit is used.
+    // Canonical Right caps/doubles and the narrow S shelf below keep existing
+    // obligations in the factual reducer. No serialized claim grants permission.
+    // A horizontal I can complete the shelf beside an S spanning Left/Center.
+    // The resulting two-deep Left well must fit an actual J, not a future guess.
+    // Recompute the same proof from either side of HOLD and after the I locks.
+    function crossingRepair(
+      state,
+      resources,
+      notches,
+      coveredRepair,
+      options,
+      telemetry,
+      onlyWitness,
+    ) {
+      const { board } = state;
+      if (
+        notches.status !== 'established' ||
+        resources.pendingCenter.length ||
+        resources.hangingS.length ||
+        resources.hangingL.length ||
+        resources.tCollision ||
+        coveredRepair?.cells?.length
+      )
+        return null;
+      const y = board.findIndex((row) => row[2] !== '.') - 2;
+      if (
+        y < 1 ||
+        board[y + 1].slice(3, 7) !== 'SSSS' ||
+        board[y + 2].slice(2, 4) !== 'SS' ||
+        board[y][1] === '.'
+      )
+        return null;
+      const shelf = board[y].slice(3, 7),
+        bridge = shelf === '....';
+      if (!bridge && shelf !== 'IIII') return null;
+      const cycle = S.geometry(board, { notches }).right.cycle;
+      if (
+        cycle.phase !== 'scoring' ||
+        cycle.cleanupColumns.length ||
+        cycle.prepareColumn !== null
+      )
+        return null;
+      const initial = {
+        ...assess(board),
+        state,
+        resources,
+        notches,
+        coveredRepair,
+      };
+      if (initial.right.slots.length !== 1) return null;
+      const route = [
+        ...(bridge
+          ? [{ type: 'I', cells: [3, 4, 5, 6].map((x) => [x, y]) }]
+          : []),
+        {
+          type: 'J',
+          cells: [
+            [2, y - 1],
+            [3, y - 1],
+            [2, y],
+            [2, y + 1],
+          ],
+        },
+        { type: 'T', spin: 'full', ...initial.right.slots[0] },
+      ];
+      const { now, deadline, maxNodes, allowHold } = options;
+      let parent = null;
+      for (const target of route) {
+        const before = parent?.state ?? state;
+        if (!before.active || now() >= deadline || telemetry.nodes >= maxNodes)
+          return null;
+        telemetry.attempted = true;
+        const result = R.targetedPlacements(before, [target], {
+          now,
+          deadline,
+          allowHold: allowHold !== false,
+          maxNodes: maxNodes - telemetry.nodes,
+        });
+        telemetry.nodes += result.visited;
+        const hit = result.placements[0];
+        if (!hit) return null;
+        const witness = !parent && onlyWitness ? onlyWitness : hit.witness;
+        if (allowHold === false && witness.includes('HOLD')) return null;
+        if (telemetry.nodes + witness.length > maxNodes || now() >= deadline)
+          return null;
+        telemetry.nodes += witness.length;
+        const replay = R.replay(before, witness),
+          event = replay.events?.[0];
+        if (
+          !replay.valid ||
+          replay.events.length !== 1 ||
+          JSON.stringify(event) !== JSON.stringify(hit.event) ||
+          !S.canonicalClear(event) ||
+          event.lines !== (event.type === 'T' ? 2 : 0)
+        )
+          return null;
+        const p = { ...hit, witness, state: replay.state, event };
+        const node = nodeFor(p, parent, initial, 0, assess, true);
+        if (
+          !node ||
+          node.state.topOut ||
+          node.assessment.maxHeight >= 19 ||
+          !certifiedCavities(node) ||
+          node.coveredRepairDebt.length ||
+          node.centerDebt.length ||
+          !node.assessment.regionalSupport ||
+          node.notches.status !== 'established' ||
+          node.resources.violations.length ||
+          node.resources.pendingCenter.length ||
+          node.resources.hangingS.length ||
+          node.resources.hangingL.length ||
+          node.resources.tCollision ||
+          M.resetLosesObligation(
+            parent?.resources ?? resources,
+            node.resources,
+          ) ||
+          M.newUnclassified(node.resources) ||
+          ['S', 'L'].some(
+            (k) =>
+              node.resources.uncertainty[k].count >
+                resources.uncertainty[k].count ||
+              node.resources.uncertainty[k].severeCount >
+                resources.uncertainty[k].severeCount,
+          )
+        )
+          return null;
+        parent = node;
+      }
+      if (now() >= deadline) return null;
+      return parent.path;
+    }
+
     function immediateMaintenance(raw, options = {}, onlyWitness = null) {
       const now = options.now || (() => Date.now()),
         deadline = options.deadline ?? Infinity,
@@ -16362,7 +16504,21 @@
           ? []
           : [state.hold, ...(!state.hold ? [state.queue[0]] : [])]),
       ];
+      const repair =
+        [state.active.type, state.hold].includes('J') &&
+        (available.includes('I') || available.includes('T'))
+          ? crossingRepair(
+              observe(raw),
+              resources,
+              phase,
+              summary.coveredRepair,
+              { ...options, now, deadline, maxNodes: limit },
+              telemetry,
+              onlyWitness,
+            )
+          : null;
       if (
+        !repair &&
         !available.includes('T') &&
         !(available.includes('Z') && geometry.right.completions.length)
       )
@@ -16371,39 +16527,43 @@
       const sameCap = (cells, cap) =>
         cells.length === cap.cells.length &&
         cells.every(([x, y]) => cap.cells.some(([u, v]) => x === u && y === v));
-      const targets = LR.landingTargets(
-        state,
-        (p) =>
-          (p.event.type === 'Z' &&
-            !p.event.lines &&
-            geometry.right.completions.some((cap) =>
-              sameCap(p.event.cells, cap),
-            )) ||
-          (p.event.type === 'T' &&
-            p.event.spin === 'full' &&
-            p.event.lines === 2 &&
-            S.canonicalClear(p.event)) ||
-          (p.event.type === 'I' &&
-            geometry.right.cycle.prepareColumn !== null &&
-            p.event.cells.every(
-              ([x]) => x === geometry.right.cycle.prepareColumn,
-            )),
-        {
-          types: ['Z', 'T', 'I'],
-          allowHold: options.allowHold !== false,
-          maxNodes: limit,
-          deadline,
-          now,
-        },
-      );
-      const enumeration = targets.complete
-        ? R.targetedPlacements(state, targets.targets, {
-            allowHold: options.allowHold !== false,
-            maxNodes: Math.max(0, limit - targets.visited),
-            deadline,
-            now,
-          })
-        : { placements: [], visited: 0, complete: false };
+      const targets = repair
+        ? { complete: true, targets: [], visited: 0 }
+        : LR.landingTargets(
+            state,
+            (p) =>
+              (p.event.type === 'Z' &&
+                !p.event.lines &&
+                geometry.right.completions.some((cap) =>
+                  sameCap(p.event.cells, cap),
+                )) ||
+              (p.event.type === 'T' &&
+                p.event.spin === 'full' &&
+                p.event.lines === 2 &&
+                S.canonicalClear(p.event)) ||
+              (p.event.type === 'I' &&
+                geometry.right.cycle.prepareColumn !== null &&
+                p.event.cells.every(
+                  ([x]) => x === geometry.right.cycle.prepareColumn,
+                )),
+            {
+              types: ['Z', 'T', 'I'],
+              allowHold: options.allowHold !== false,
+              maxNodes: limit - telemetry.nodes,
+              deadline,
+              now,
+            },
+          );
+      const enumeration = repair
+        ? { placements: [repair[0]], complete: true, visited: 0 }
+        : targets.complete
+          ? R.targetedPlacements(state, targets.targets, {
+              allowHold: options.allowHold !== false,
+              maxNodes: Math.max(0, limit - telemetry.nodes - targets.visited),
+              deadline,
+              now,
+            })
+          : { placements: [], visited: 0, complete: false };
       telemetry.nodes += targets.visited + enumeration.visited;
       telemetry.targetedLandings = {
         targets: targets.targets.length,
@@ -16475,7 +16635,7 @@
           geometry.right.completions.some((c) =>
             sameCells(c.cells, event.cells),
           );
-        if (!cap && !tsd) continue;
+        if (!repair && !cap && !tsd) continue;
         telemetry.checked++;
         telemetry.nodes += cost;
         const replay = retainedReplay || R.replay(state, witness);
@@ -16628,7 +16788,11 @@
           holdCount: witness.filter((a) => a === 'HOLD').length,
           resultContext: context(p.state),
         };
-        const kind = cap ? 'right-Z-cap' : 'T-spin-double',
+        const kind = repair
+            ? 'crossing-S-repair'
+            : cap
+              ? 'right-Z-cap'
+              : 'T-spin-double',
           claim =
             'Immediate placement checked; follow-up remains to be planned.';
         return finish({
@@ -16642,7 +16806,15 @@
           continuation: [step],
           assessment: node.assessment,
           reason:
-            (cap ? 'Build the right Z cap.' : 'Take the T-spin double.') +
+            (repair
+              ? event.type === 'I'
+                ? holdPrompt(step) +
+                  'Bridge the S with I; J fits beside it before the double.'
+                : holdPrompt(step) +
+                  'Fill beside the S with J before the double.'
+              : cap
+                ? 'Build the right Z cap.'
+                : 'Take the T-spin double.') +
             ' ' +
             claim +
             ' Existing unresolved obligations remain tracked.',
@@ -16651,6 +16823,14 @@
           evidence: {
             strategy: 'canonical-right-ST',
             immediatePlacement: { kind, followUp: 'not-certified' },
+            ...(repair
+              ? {
+                  crossingRepair: repair.map(({ event, witness }) => ({
+                    event,
+                    witness,
+                  })),
+                }
+              : {}),
             verifiedLocks: 1,
             cycleResources: cycleResources([step]),
             knownPieceHorizon: state.queue.length + 1,

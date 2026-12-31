@@ -1,4 +1,4 @@
-/* Portable current obligation checkpoints. Only version 2 current facts are supported.
+/* Portable current obligation checkpoints. Normal v2 and mirrored v3 use the same strategy facts.
  * Future advice remains an independently checked candidate, never a certificate.
  * No hidden generator, private future or lifetime accounting tape is stored. */
 (function (root, factory) {
@@ -32,6 +32,7 @@
     'use strict';
     const FORMAT = 'zztetris-st-session',
       VERSION = 2,
+      MIRROR_VERSION = 3,
       ENGINE = 'st-coach-session-2026-11-12-maintenance-continuations-v1';
     // Transport-only download hint; never part of a position or coaching proof.
     const DEFAULT_EXPORT_FILENAME = 'st-lab-coaching-export.json';
@@ -422,7 +423,20 @@
       replaySizes.set(result, bytes);
       return result;
     }
-    function replayValidate(raw, endpoint, current) {
+    // A detached mirrored replay still names its frame. Old readers reject it
+    // instead of accepting a coincidentally symmetric sequence as normal ST.
+    function replayValidate(raw, endpoint, current, openingMode = 'strict') {
+      const mirrored = raw?.schemaVersion === MIRROR_VERSION;
+      if (!mirrored) return validateTape(raw, endpoint, current, openingMode);
+      const { orientation, ...tape } = raw;
+      replayCheck(orientation === 'mirrored', 'orientation');
+      tape.schemaVersion = REPLAY_VERSION;
+      const checked = R.withCoordinates(true, () =>
+        validateTape(tape, endpoint, current, openingMode),
+      );
+      return { ...checked, tape: clone(raw) };
+    }
+    function validateTape(raw, endpoint, current, openingMode) {
       if (raw?.coverage === 'unavailable') {
         replayCheck(
           replayKeys(raw, ['schemaVersion', 'coverage', 'reason']) &&
@@ -492,6 +506,7 @@
           }),
         );
       const events = [];
+      let earlyScore = false;
       let legacyOpeningReset =
         !context.state?.sl.handoff &&
         context.state?.account.reset.status === 'active';
@@ -553,6 +568,22 @@
           )
             legacyOpeningReset = true;
           context = transition.context;
+          if (
+            context.state?.account.opening?.kind === 'deferred-t' &&
+            transition.effects.some(
+              (e) => e.domain === 'account' && e.status === 'first-tsd',
+            )
+          ) {
+            earlyScore = true;
+            if (openingMode === 'retired') {
+              // The previous reducer retired the entire duty at this precise
+              // boundary. Reconstruct its state only for archive verification.
+              const old = Context.exportState(context);
+              old.state.account.opening = null;
+              old.state.account.mandatoryZ = false;
+              context = Context.importState(old, { position: state });
+            }
+          }
           if (state.lastEvent) events.push(clone(state.lastEvent));
         } else if (Object.hasOwn(step || {}, 'boundary')) {
           replayCheck(
@@ -633,11 +664,24 @@
         equal(position(state), position(endpoint)),
         'endpoint position mismatch',
       );
-      replayCheck(
-        equal(Context.exportState(context), Context.exportState(current)),
-        'endpoint accounting mismatch',
+      const sameAccounting = equal(
+        Context.exportState(context),
+        Context.exportState(current),
       );
+      // Only import can upgrade. Verify the entire historical endpoint under
+      // its original semantics first. Never fill gaps from a board or a plan.
+      const upgraded =
+        !sameAccounting &&
+        openingMode === 'import' &&
+        earlyScore &&
+        current.state?.account.known &&
+        current.state.account.firstTsd &&
+        !current.state.account.allocationVerified &&
+        current.state.account.opening === null;
+      if (upgraded) validateTape(raw, endpoint, current, 'retired');
+      else replayCheck(sameAccounting, 'endpoint accounting mismatch');
       return {
+        ...(upgraded ? { upgradedOpening: true } : {}),
         tape: clone(raw),
         state: position(state),
         obligationContext: context,
@@ -650,10 +694,19 @@
       LIMITS: REPLAY_LIMITS,
       start: replayStart,
       record: replayRecord,
-      validate: replayValidate,
+      validate: (raw, endpoint, current) =>
+        replayValidate(raw, endpoint, current),
     });
 
     function create(state, options = {}) {
+      const mirrored = options.mirrored === true;
+      if (!mirrored && options.replay?.schemaVersion === MIRROR_VERSION)
+        throw Error('Replay orientation mismatch.');
+      return R.withCoordinates(mirrored, () =>
+        createInFrame(state, options, mirrored),
+      );
+    }
+    function createInFrame(state, options, mirrored) {
       const {
         patternHistory = null,
         planContinuity = null,
@@ -684,7 +737,10 @@
           : null;
       const result = {
         format: FORMAT,
-        schemaVersion: VERSION,
+        schemaVersion: mirrored ? MIRROR_VERSION : VERSION,
+        ...(mirrored
+          ? { orientation: 'mirrored', coordinates: 'canonical-st' }
+          : {}),
         engineVersion: ENGINE,
         suggestedFileName: exportFilename(suggestedFileName),
         position: observation,
@@ -727,15 +783,33 @@
           observation,
           current,
         ).tape;
+      if (mirrored && result.replay) {
+        result.replay.schemaVersion = MIRROR_VERSION;
+        result.replay.orientation = 'mirrored';
+      }
       bounded(result);
       return result;
     }
     function prepare(input) {
       bounded(input);
-      if (input?.format !== FORMAT || input.schemaVersion !== VERSION)
+      const mirrored = input?.schemaVersion === MIRROR_VERSION;
+      if (
+        input?.format !== FORMAT ||
+        (mirrored
+          ? input.orientation !== 'mirrored' ||
+            input.coordinates !== 'canonical-st'
+          : input.schemaVersion !== VERSION ||
+            input.orientation !== undefined ||
+            input.coordinates !== undefined) ||
+        (input.replay &&
+          (input.replay.schemaVersion === MIRROR_VERSION) !== mirrored)
+      )
         throw Error(
           'Unsupported session format version; legacy sessions must be explicitly imported as positions.',
         );
+      return R.withCoordinates(mirrored, () => prepareInFrame(input, mirrored));
+    }
+    function prepareInFrame(input, mirrored) {
       if (
         typeof input.engineVersion !== 'string' ||
         !input.engineVersion.trim()
@@ -780,10 +854,16 @@
       // Verify the supplied archive as written before deciding what, if any,
       // accounting can be used for playing this position again.
       const recording =
-          input.replay === undefined || input.replay === null
-            ? null
-            : replayValidate(input.replay, state, obligationContext),
-        live = Context.forLive(obligationContext, {
+        input.replay === undefined || input.replay === null
+          ? null
+          : replayValidate(input.replay, state, obligationContext, 'import');
+      if (recording?.upgradedOpening) {
+        obligationContext = recording.obligationContext;
+        warnings.push(
+          'Opening T and Z placements were restored from verified actions after an early T-spin double. Advice will be recomputed.',
+        );
+      }
+      const live = Context.forLive(obligationContext, {
           position: state,
           historicalOpeningReset: Boolean(recording?.legacyOpeningReset),
         }),
@@ -836,7 +916,8 @@
         );
       let previous = null,
         commitment = null;
-      const discardAdvice = differentCoach || quarantined;
+      const discardAdvice =
+        differentCoach || quarantined || recording?.upgradedOpening;
       const pendingLHint = discardAdvice
         ? null
         : portablePendingLHint(c.pendingLHint);
@@ -910,6 +991,7 @@
       // Candidates remain subject to the normal planner's resource, access, source
       // and construction revalidation. Import never displays them as advice.
       return {
+        ...(mirrored ? { mirrored: true } : {}),
         replay: quarantined ? null : (recording?.tape ?? null),
         suggestedFileName: exportFilename(input.suggestedFileName),
         state,
@@ -937,6 +1019,7 @@
     return Object.freeze({
       FORMAT,
       VERSION,
+      MIRROR_VERSION,
       ENGINE,
       LIMITS,
       DEFAULT_EXPORT_FILENAME,

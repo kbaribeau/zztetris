@@ -2,9 +2,11 @@
 (function (root) {
   'use strict';
   const R = root.STRules,
+    M = root.STMirror,
     random = root.TstRandom,
     bags = root.TstSimulation;
   const $ = (id) => document.getElementById(id);
+  const mirror = $('tst-mirror');
   const ctx = $('b').getContext('2d');
   const { keys, das, arr, sdr } = LabPlayer.settings(localStorage);
   root.DAS = das;
@@ -20,6 +22,7 @@
     advice,
     suggest;
   let coachEnabled = true,
+    mirrored = false,
     seed,
     supply,
     route;
@@ -30,7 +33,8 @@
       if (supply) future.push(supply());
       else future.push(...LabPlayer.bag());
     }
-    return future[cursor++];
+    const type = future[cursor++];
+    return mirrored ? M.piece(type) : type;
   }
   function refill() {
     while (state.queue.length < 6) state.queue.push(draw());
@@ -48,11 +52,13 @@
     seed = root.crypto.getRandomValues(new Uint32Array(1))[0];
     reset();
   }
-  function reset({ keepOpening = false } = {}) {
+  function reset({ keepOpening = false, rewind = false } = {}) {
     stopRepeating();
-    // Discard both the cached tail and the old generator's partial bag.
-    supply = keepOpening ? null : bags.generator(seed);
-    future = keepOpening ? future.slice(0, 7) : [];
+    if (!rewind) {
+      // Discard both the cached tail and the old generator's partial bag.
+      supply = keepOpening ? null : bags.generator(seed);
+      future = keepOpening ? future.slice(0, 7) : [];
+    }
     cursor = 0;
     state = bags.initial(draw);
     lines = locks = triples = 0;
@@ -63,7 +69,7 @@
   }
   function startTurn() {
     route = null;
-    suggest = random.forTurn(triples);
+    suggest = random.forTurn(triples, mirrored);
   }
   function refresh(action) {
     advice = null;
@@ -103,7 +109,11 @@
   function render() {
     ctx.clearRect(0, 0, 200, 440);
     ctx.fillStyle = '#332638';
-    ctx.fillRect(0, 0, 80, 440);
+    ctx.fillRect(mirrored ? 120 : 0, 0, 80, 440);
+    mirror.checked = mirrored;
+    $('tst-orientation').textContent = mirrored
+      ? 'Build the tower on the right. Fill on the left.'
+      : 'Build the tower on the left. Fill on the right.';
     state.board.forEach((row, y) => {
       if (y < 18) return;
       [...row].forEach((type, x) => {
@@ -145,15 +155,15 @@
             ': ' +
             compact(advice.actions)
           : advice?.reason || 'No checked advice.';
-    const right = bags.right(state.board);
+    const support = bags.right(mirrored ? M.board(state.board) : state.board);
     $('milestone').textContent =
       triples +
       ' full T-spin Triple' +
       (triples === 1 ? '' : 's') +
-      ' · Right peak ' +
-      right.peak +
+      (mirrored ? ' · Left peak ' : ' · Right peak ') +
+      support.peak +
       ' · ' +
-      right.headroom +
+      support.headroom +
       ' rows of headroom';
     $('play-advice').disabled = advice?.kind !== 'supported';
     document
@@ -217,6 +227,26 @@
   document
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
+  mirror.addEventListener('change', () => {
+    const next = mirror.checked;
+    mirror.blur();
+    if (next === mirrored) return;
+    stopRepeating();
+    const started = locks > 0 || !!turnStart;
+    if (
+      started &&
+      !root.confirm(
+        'Switch sides and restart this deal? Your current position and Undo history will be lost.',
+      )
+    ) {
+      mirror.checked = mirrored;
+      return;
+    }
+    mirrored = next;
+    // Keep even the private tail when inspecting an untouched deal.
+    reset({ keepOpening: true, rewind: !started });
+    $('b').focus();
+  });
   $('random').addEventListener('click', () => {
     newGame();
     $('b').focus();
@@ -238,7 +268,7 @@
     if (
       !replay.valid ||
       replay.events.length !== 1 ||
-      !random.validates(state, advice)
+      !random.validates(state, advice, undefined, mirrored)
     )
       return;
     for (const action of actions) input(action);
@@ -302,6 +332,7 @@
   root.InfiniteTst = Object.freeze({
     snapshot: () => ({
       ...save(),
+      mirrored,
       // Preserve the snapshot diagnostic without storing an input latch.
       broken: advice?.kind === 'abstain',
       seed,

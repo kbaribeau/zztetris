@@ -107,7 +107,7 @@ test('TST Tower Lab opens directly in random practice with the play controls aft
     const snap = () => g.window.InfiniteTst.snapshot();
     assert.equal(
       document.querySelector(
-        'main form, main input, main select, #seed, #drill',
+        'main form, main input:not(#tst-mirror), main select, #seed, #drill',
       ),
       null,
     );
@@ -131,7 +131,9 @@ test('TST Tower Lab opens directly in random practice with the play controls aft
       'SD',
     ]);
     const field = g.element('.lab-field');
-    for (const control of document.querySelectorAll('main button')) {
+    for (const control of document.querySelectorAll(
+      'main button, #tst-mirror',
+    )) {
       assert.ok(!field.contains(control));
       assert.ok(
         field.compareDocumentPosition(control) &

@@ -16,11 +16,13 @@ After a verified first-TSD allocation, the opening phase protects the exact obse
 
 ## Observed resource checkpoints
 
-The first actual TSD records an immutable checkpoint only if the third T clears the original normal Z cap and exactly two non-Right Ts have been used. The required non-Right Z may already be present or still be owed. Its first actual later allocation pays mandatory debt, not optional Extra Z. The existing pre-clear quality baseline remains valid.
+The four checklist items can arrive in different orders. When a full Right T-spin double clears both cells of the original Z roof, the account keeps any observed non-Right T and Z placements. If one or both filler Ts are still owed, subsequent non-clearing Ts wholly outside Right pay that balance during Opening. A scoring T or Reset T cannot pay it. The first qualifying non-Right Z pays the opening requirement if it is still owed. Later ones spend Extra Z. A later cap cannot stand in for an unverified original roof.
+
+An early double does not open the third-T retention window. The ordinary two-T-first order retains its existing pre-clear quality checkpoint. A completed checklist alone cannot establish the allowance or a handoff.
 
 If allocation or quality was not yet complete, later canonical TSDs do not expire that obligation. A later **observed** lock may establish the baseline once mandatory allocation is complete and the opening remains in profile. An early optional non-Right Z counts against the eventual allowance and leaves the quality check active. No unresolved Center/S/L obligation may remain, and no Center debt may have been invalidated since the first TSD. The Center must be level, S/L counts balanced, and Left/Center maximum heights within three rows. That numeric tolerance is an engineering interpretation, not a quoted community rule. Eligibility is never granted retrospectively to earlier decisions, from a forecast, or by clearing lines again.
 
-Session schema remains 1. Engine-version provenance changes; imports rebuild these facts from the action tape rather than accepting saved derived flags. Undo restores the earlier bound tape and therefore removes a later checkpoint.
+Undo restores the earlier account. When an older session dropped its T and Z counts at an early score, import first checks the previous accounting against the recorded actions and reveals. It can then restore the observed payments and discard stale advice. A board alone or an archive missing the relevant history cannot recover those facts.
 
 ## Regression example and limits
 

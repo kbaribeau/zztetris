@@ -14,6 +14,12 @@
     finishProofPaths: 256,
     coverageAttempts: 200000,
     coverageWeight: 50,
+    setupCaseAttempts: 5000000,
+    setupTotalAttempts: 32000000,
+    setupCaseNative: 100000,
+    setupTotalNative: 800000,
+    setupGoalCap: 1000,
+    setupAlternativeRoots: 3,
   });
   const shapes = {};
   for (const type of 'IJLOSTZ') {
@@ -445,8 +451,396 @@
     };
   }
 
+  // Research setup policy: enumerate only possible unseen bag members, never the
+  // actual draw. A native-replayed lower coverage bound must exceed the original
+  // move's upper bound within this four-row model before replacing its first move.
+  const types = 'IJLOSTZ',
+    geometries = {};
+  for (const type of types) {
+    geometries[type] = {};
+    for (let h = 1; h <= 4; h++) {
+      const all = [];
+      for (const shape of shapes[type])
+        for (let x = 0; x < 10; x++)
+          for (let y = 0; y < h; y++) {
+            const cells = shape.cells.map(([a, b]) => [a + x, b + y]);
+            if (cells.some(([a, b]) => a >= 10 || b >= h)) continue;
+            const masks = Array(h).fill(0);
+            for (const [a, b] of cells) masks[b] |= 1 << a;
+            all.push({ type, cells, masks });
+          }
+      geometries[type][h] = all;
+    }
+  }
+  function finishCover(
+    state,
+    score,
+    { maxAttempts = 2000000, maxNative = 200000, maxGoals = 5000 } = {},
+  ) {
+    const remaining = 10 - score.cycleLocks,
+      h = 4 - score.cycleLines;
+    if (
+      !state.hold ||
+      remaining > state.queue.length + 1 ||
+      h < 1 ||
+      state.board.slice(0, 40 - h).some((r) => r !== '..........')
+    )
+      return { result: 'outside-known-finish' };
+    const initialRows = state.board
+        .slice(40 - h)
+        .map((r) =>
+          [...r].reduce((m, c, x) => m | (c === '.' ? 0 : 1 << x), 0),
+        ),
+      inventory = {};
+    for (const t of [
+      state.active.type,
+      state.hold,
+      ...state.queue.slice(0, remaining - 1),
+    ])
+      inventory[t] = (inventory[t] || 0) + 1;
+    const anchors = Array.from({ length: h * 10 }, () => []);
+    for (const type of types) {
+      const seen = new Set();
+      for (let removed = 0; removed < 1 << h; removed++) {
+        const retained = Array.from({ length: h }, (_, i) => i).filter(
+          (i) => !(removed & (1 << i)),
+        );
+        if (!retained.length) continue;
+        for (const base of geometries[type][retained.length]) {
+          const cells = base.cells.map(([x, y]) => [x, retained[y]]),
+            masks = Array(h).fill(0);
+          for (const [x, y] of cells) masks[y] |= 1 << x;
+          const key = masks.join(',');
+          if (seen.has(key) || masks.some((m, i) => m & initialRows[i]))
+            continue;
+          seen.add(key);
+          const g = { type, cells, masks };
+          for (const [x, y] of cells) anchors[y * 10 + x].push(g);
+        }
+      }
+    }
+    let attempts = 0,
+      native = 0,
+      goals = 0,
+      stopped = false,
+      solution = null;
+    const cache = new Map();
+    function prove(targets) {
+      if (++goals > maxGoals) {
+        stopped = true;
+        return false;
+      }
+      const dead = new Set();
+      function visit(current, left, filled, proof) {
+        if (stopped) return null;
+        if (!left.length)
+          return current.board.every((r) => r === '..........') ? proof : null;
+        const key = JSON.stringify([
+          left.map((t) => targets.indexOf(t)),
+          current.active?.type,
+          current.hold,
+        ]);
+        if (dead.has(key)) return null;
+        const rows = filled.flatMap((r, i) => (r === 1023 ? [] : [i]));
+        for (let i = 0; i < left.length; i++) {
+          const t = left[i];
+          if (t.type !== current.active?.type && t.type !== current.hold)
+            continue;
+          if (t.cells.some(([, y]) => !rows.includes(y))) continue;
+          const target = {
+              type: t.type,
+              cells: t.cells.map(([x, y]) => [
+                x,
+                40 - rows.length + rows.indexOf(y),
+              ]),
+            },
+            ck = JSON.stringify([
+              current.board,
+              current.active,
+              current.hold,
+              current.queue,
+              target,
+            ]);
+          let p;
+          if (cache.has(ck)) p = cache.get(ck);
+          else {
+            if (native >= maxNative) {
+              stopped = true;
+              return null;
+            }
+            const found = R.targetedPlacements(current, [target], {
+              maxNodes: maxNative - native,
+            });
+            native += found.visited;
+            p = found.placements[0] || null;
+            if (!p && !found.complete) {
+              stopped = true;
+              return null;
+            }
+            cache.set(ck, p);
+          }
+          if (!p) continue;
+          const replay = R.replay(current, p.witness);
+          if (
+            !replay.valid ||
+            replay.events.length !== 1 ||
+            replay.state.topOut
+          )
+            throw Error('bad native path');
+          const nextFilled = filled.map((r, j) => r | t.masks[j]);
+          if (
+            left.length > 1 &&
+            replay.state.board.every((r) => r === '..........')
+          )
+            continue;
+          const result = visit(
+            replay.state,
+            left.filter((_, j) => j !== i),
+            nextFilled,
+            proof.concat({
+              actions: p.witness,
+              target: replay.events[0].target,
+              before: current,
+              after: replay.state,
+            }),
+          );
+          if (result) return result;
+        }
+        if (!stopped) dead.add(key);
+        return null;
+      }
+      solution = visit(state, targets, initialRows, []);
+      return !!solution;
+    }
+    function tile(rows, counts, path) {
+      if (stopped) return false;
+      let choices = null;
+      // Exact-cover minimum-column ordering: inspect the most constrained empty
+      // cell first. This changes search order, not the native acceptance test.
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < 10; x++)
+          if (!(rows[y] & (1 << x))) {
+            const fit = [];
+            for (const g of anchors[y * 10 + x]) {
+              if (++attempts > maxAttempts) {
+                stopped = true;
+                return false;
+              }
+              if (!counts[g.type] || g.masks.some((m, i) => m & rows[i]))
+                continue;
+              fit.push(g);
+              if (choices && fit.length >= choices.length) break;
+            }
+            if (!fit.length) return false;
+            if (!choices || fit.length < choices.length) choices = fit;
+          }
+      if (!choices) return path.length === remaining && prove(path);
+      for (const g of choices) {
+        const next = rows.map((r, i) => r | g.masks[i]);
+        counts[g.type]--;
+        const ok = tile(next, counts, path.concat(g));
+        counts[g.type]++;
+        if (ok) return true;
+        if (stopped) return false;
+      }
+      return false;
+    }
+    tile(initialRows, { ...inventory }, []);
+    return {
+      result: solution
+        ? 'native-finish-found'
+        : stopped
+          ? 'unknown-budget'
+          : 'no-static-tiling-native-finish',
+      attempts,
+      native,
+      geometryGoals: goals,
+      proof: solution,
+    };
+  }
+  const setupKey = (p) =>
+    p.target.type + JSON.stringify(R.cells(p.target).slice().sort());
+  function publicCoverage(raw, score, original) {
+    const state = request(raw, score).state,
+      offset = (state.streamCursor + state.queue.length) % 7,
+      known = offset ? state.queue.slice(-offset) : [],
+      possible = [...'IJLOSTZ'].filter((t) => !known.includes(t));
+    if (
+      score.cycleLocks !== 2 ||
+      state.queue.length !== 6 ||
+      !state.hold ||
+      original.kind !== 'supported'
+    )
+      return original;
+    let attempts = 0,
+      native = 0,
+      checkedPaths = 0;
+    const maxTotal = limits.setupTotalAttempts,
+      maxNative = limits.setupTotalNative,
+      calls = [];
+    function solve(s, q) {
+      if (attempts >= maxTotal || native >= maxNative)
+        return {
+          result: 'unknown-budget',
+          attempts: 0,
+          native: 0,
+          geometryGoals: 0,
+        };
+      const a = finishCover(s, q, {
+        maxAttempts: Math.min(limits.setupCaseAttempts, maxTotal - attempts),
+        maxNative: Math.min(limits.setupCaseNative, maxNative - native),
+        maxGoals: limits.setupGoalCap,
+      });
+      attempts += a.attempts || 0;
+      native += a.native || 0;
+      checkedPaths += a.geometryGoals || 0;
+      return a;
+    }
+    const roots = new Map([
+        [setupKey(original), { advice: original, initial: 0 }],
+      ]),
+      initial = new Map();
+    for (const future of possible) {
+      const s = R.createState({ ...state, queue: state.queue.concat(future) }),
+        r = solve(s, score);
+      calls.push({
+        phase: 'discover',
+        future,
+        result: r.result,
+        attempts: r.attempts,
+        native: r.native,
+      });
+      if (r.proof) {
+        const p = r.proof[0],
+          k = setupKey(p);
+        if (!roots.has(k))
+          roots.set(k, {
+            advice: {
+              kind: 'supported',
+              ...p,
+              proof: [p],
+              projectedPC: false,
+              provedDepth: 1,
+            },
+            initial: 0,
+          });
+        roots.get(k).initial++;
+        initial.set(future, { key: k, result: r });
+      }
+    }
+    const candidates = [
+        roots.get(setupKey(original)),
+        ...[...roots.entries()]
+          .filter(([k]) => k !== setupKey(original))
+          .map(([, r]) => r)
+          .sort((a, b) => b.initial - a.initial)
+          .slice(0, limits.setupAlternativeRoots),
+      ],
+      matrix = [];
+    for (const root of candidates) {
+      const row = {
+        key: setupKey(root.advice),
+        good: 0,
+        unknown: 0,
+        cases: [],
+        continuations: [],
+      };
+      for (const future of possible) {
+        if (initial.get(future)?.key === row.key) {
+          row.good++;
+          row.continuations.push(initial.get(future).result.proof.slice(1));
+          row.cases.push({
+            future,
+            result: 'native-finish-found',
+            from: 'discovery',
+          });
+          continue;
+        }
+        if (attempts >= maxTotal || native >= maxNative) {
+          row.unknown++;
+          row.cases.push({ future, result: 'unknown-total-budget' });
+          continue;
+        }
+        const s = R.createState({
+            ...state,
+            queue: state.queue.concat(future),
+          }),
+          r = R.replay(s, root.advice.actions);
+        if (!r.valid || r.events.length !== 1) throw Error('invalid root');
+        const result = solve(r.state, {
+          ...score,
+          cycleLocks: 3,
+          cycleLines: score.cycleLines + r.events[0].lines,
+        });
+        if (result.proof) {
+          row.good++;
+          row.continuations.push(result.proof);
+        } else if (result.result === 'unknown-budget') row.unknown++;
+        row.cases.push({
+          future,
+          result: result.result,
+          attempts: result.attempts,
+          native: result.native,
+        });
+      }
+      matrix.push(row);
+    }
+    let chosen = 0;
+    for (let i = 1; i < matrix.length; i++)
+      if (
+        matrix[i].good > matrix[0].good + matrix[0].unknown &&
+        matrix[i].good > matrix[chosen].good
+      )
+        chosen = i;
+    const metrics = {
+      attempts: (original.attempts || 0) + attempts,
+      nativeWork: (original.nativeWork || 0) + native,
+      checkedPaths: (original.checkedPaths || 0) + checkedPaths,
+      setupCases: possible.length,
+      setupSwitch: chosen !== 0,
+      setupLower: matrix[chosen].good,
+      setupOriginalUpper: matrix[0].good + matrix[0].unknown,
+      setupUnknown: matrix.reduce((n, r) => n + r.unknown, 0),
+      capped:
+        !!original.capped ||
+        calls.some((c) => c.result === 'unknown-budget') ||
+        matrix.some((r) => r.unknown > 0),
+    };
+    const conditional = {
+      conditionalProofs: matrix[chosen].continuations,
+      conditionalCycleLocks: score.cycleLocks + 1,
+      conditionalCycleLines:
+        score.cycleLines +
+        R.replay(state, candidates[chosen].advice.actions).events[0].lines,
+    };
+    if (!chosen) return { ...original, ...metrics, ...conditional };
+    const actions = candidates[chosen].advice.actions,
+      replay = R.replay(state, actions);
+    if (!replay.valid || replay.events.length !== 1 || replay.state.topOut)
+      return { ...original, ...metrics, setupSwitch: false };
+    const target = replay.events[0].target;
+    return {
+      kind: 'supported',
+      actions,
+      target,
+      proof: [{ before: state, after: replay.state, target, actions }],
+      projectedPC: false,
+      provedDepth: 1,
+      depth: 1,
+      coverageWork: original.coverageWork || 0,
+      ...metrics,
+      ...conditional,
+    };
+  }
   function decide(raw, score, options = {}) {
     const first = search(raw, score, options);
+    if (
+      !Object.keys(options).length &&
+      score.cycleLocks === 2 &&
+      first.kind === 'supported' &&
+      !score.failed
+    )
+      return publicCoverage(raw, score, first);
     if (
       Object.keys(options).length ||
       first.projectedPC ||
@@ -474,10 +868,45 @@
     };
   }
   function follow(state, score, previous) {
-    if (!previous?.projectedPC || !previous.proof || previous.proof.length < 2)
-      return null;
-    const tail = previous.proof.slice(1),
-      expected = tail[0].before;
+    // A hypothetical finish is not live advice. Activate only after the real
+    // newly revealed preview and complete native state identify one branch,
+    // then replay every remaining move again using only that visible state.
+    let tail,
+      conditionalActivated = false;
+    if (previous?.conditionalProofs?.length) {
+      if (
+        score.cycleLocks !== previous.conditionalCycleLocks ||
+        score.cycleLines !== previous.conditionalCycleLines
+      )
+        return null;
+      const matches = previous.conditionalProofs.filter((p) => {
+        const e = p[0]?.before;
+        return (
+          e &&
+          e.queue.length === 6 &&
+          state.queue.length === 6 &&
+          state.rules === e.rules &&
+          state.streamCursor === e.streamCursor &&
+          state.canHold === e.canHold &&
+          state.hold === e.hold &&
+          JSON.stringify(state.board) === JSON.stringify(e.board) &&
+          JSON.stringify(state.active) === JSON.stringify(e.active) &&
+          JSON.stringify(state.queue) === JSON.stringify(e.queue)
+        );
+      });
+      if (matches.length !== 1) return null;
+      tail = matches[0];
+      conditionalActivated = true;
+    } else {
+      if (
+        !previous?.projectedPC ||
+        !previous.proof ||
+        previous.proof.length < 2
+      )
+        return null;
+      tail = previous.proof.slice(1);
+    }
+    const expected = tail[0].before;
     if (
       state.rules !== expected.rules ||
       JSON.stringify(state.board) !== JSON.stringify(expected.board) ||
@@ -505,6 +934,9 @@
     if (
       score.failed ||
       score.cycleLocks + proof.length !== 10 ||
+      score.cycleLines +
+        proof.reduce((n, p) => n + p.after.lastEvent.lines, 0) !==
+        4 ||
       !empty(current.board)
     )
       return null;
@@ -516,6 +948,7 @@
       projectedPC: true,
       provedDepth: proof.length,
       retained: true,
+      conditionalActivated,
       attempts: 0,
       nativeWork: 0,
       depth: proof.length,

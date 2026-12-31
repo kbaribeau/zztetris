@@ -447,8 +447,45 @@
     hold: 'once-per-lock',
   });
   const emptyBoard = () => Array(40).fill('..........');
+  // A reflected coach sees the board in strategy coordinates. Project the
+  // physical spawn and the *ordered* native kick trials into that frame, so
+  // even hypothetical Hold/lock successors use the same physical engine.
+  const reflectX = (type, x) => (type === 'I' || type === 'O' ? 6 : 7) - x;
+  const reflectRotation = (rotation) => (4 - rotation) % 4;
+  let reflected = false;
+  // Like withQueries, this is synchronous and scoped to one decision or input.
+  // A nested physical check cannot reuse a query from a different frame.
+  function withCoordinates(mirror, run) {
+    if (reflected === mirror) return run();
+    const saved = { reflected, queryContext, coachClearContext, identityRoot };
+    reflected = mirror;
+    queryContext = coachClearContext = identityRoot = null;
+    try {
+      return run();
+    } finally {
+      ({ reflected, queryContext, coachClearContext, identityRoot } = saved);
+    }
+  }
+  // A board can be identical in strategy coordinates across a side switch,
+  // while the paths from physical spawn to its targets are different.
+  const movementKey = (key) => (reflected ? 'reflected:' + key : key);
+  function kickTable(type, from, to) {
+    if (reflected) {
+      from = reflectRotation(from);
+      to = reflectRotation(to);
+    }
+    return kicks[`${type === 'I' ? 'I' : 'N'}${from}-${to}`];
+  }
   const spawn = (type) =>
-    type ? { type, x: 3, y: 17, rotation: 0, lastRotation: null } : null;
+    type
+      ? {
+          type,
+          x: reflected ? reflectX(type, PROFILE.spawn.x) : PROFILE.spawn.x,
+          y: PROFILE.spawn.y,
+          rotation: 0,
+          lastRotation: null,
+        }
+      : null;
   function cells(a) {
     return a && offsets[a.type]?.[a.rotation]
       ? offsets[a.type][a.rotation].map(([x, y]) => [a.x + x, a.y + y])
@@ -464,6 +501,18 @@
         return false;
     }
     return true;
+  }
+  // For a just-locked successor, can its physical spawn also reach the
+  // strategy's usual start column in one shift? An unknown next piece makes
+  // no such demand. This is an ordering hint, never a top-out test.
+  function requiresOffsetSpawn(s) {
+    const a = s.active;
+    return !!(
+      reflected &&
+      a &&
+      a.x !== PROFILE.spawn.x &&
+      !fits(s.board, { ...a, x: PROFILE.spawn.x })
+    );
   }
   function createState(input = {}) {
     const board = (input.board ?? emptyBoard()).slice();
@@ -552,13 +601,9 @@
           a.lastRotation.from > 3 ||
           !Number.isInteger(a.lastRotation.kickIndex) ||
           a.lastRotation.kickIndex < 0 ||
-          !kicks[
-            `${a.type === 'I' ? 'I' : 'N'}${a.lastRotation.from}-${a.lastRotation.to}`
-          ] ||
+          !kickTable(a.type, a.lastRotation.from, a.lastRotation.to) ||
           a.lastRotation.kickIndex >=
-            kicks[
-              `${a.type === 'I' ? 'I' : 'N'}${a.lastRotation.from}-${a.lastRotation.to}`
-            ].length)
+            kickTable(a.type, a.lastRotation.from, a.lastRotation.to).length)
       )
         e.push('invalid-rotation-evidence');
     }
@@ -613,12 +658,12 @@
     } else if (['CW', 'CCW', 'R180'].includes(action)) {
       const r =
         (a.rotation + (action === 'CW' ? 1 : action === 'CCW' ? 3 : 2)) % 4;
-      const table = kicks[`${a.type === 'I' ? 'I' : 'N'}${a.rotation}-${r}`];
+      const table = kickTable(a.type, a.rotation, r);
       for (let i = 0; i < table.length; i++) {
         const [dx, dy] = table[i],
           trial = {
             ...a,
-            x: a.x + dx,
+            x: a.x + (reflected ? -dx : dx),
             y: a.y - dy,
             rotation: r,
             lastRotation: { from: a.rotation, to: r, kickIndex: i },
@@ -732,8 +777,8 @@
   }
   function witness(queue, index, prefix) {
     const actions = [];
-    for (let n = queue[index]; n.parent >= 0; n = queue[n.parent])
-      actions.push(n.action);
+    for (let n = queue[index]; n; n = queue[n.parent])
+      if (n.action) actions.push(n.action);
     actions.reverse();
     return prefix.concat(actions, 'HD');
   }
@@ -957,10 +1002,33 @@
     // spin<3. Legal origins are x[-3,9], y[-3,39]; the key is below258048.
     // Plain Number arithmetic is exact here; no signed32-bit bitwise packing.
     // Interleave frontiers so a tight budget cannot starve hold.
-    const queues = roots.map((r) => [
-        { state: r.state, parent: -1, action: null, depth: r.witness.length },
-      ]),
-      seen = roots.map((r) => new Set([poseKey(r.state.active)])),
+    // Preserve the strategy's normal enumeration order at a fresh spawn.
+    // A shifted start must be physically reachable. If it is, the reverse
+    // step leads straight to the true spawn, so no native route is lost.
+    const start = (r) => {
+      const { state, witness } = r,
+        a = state.active;
+      if (
+        reflected &&
+        a.x === PROFILE.spawn.x + 1 &&
+        a.y === PROFILE.spawn.y &&
+        a.rotation === 0 &&
+        !a.lastRotation &&
+        a.x === spawn(a.type).x
+      ) {
+        const shifted = move(state, 'L');
+        if (shifted !== state)
+          return {
+            state: shifted,
+            parent: -1,
+            action: 'L',
+            depth: witness.length + 1,
+          };
+      }
+      return { state, parent: -1, action: null, depth: witness.length };
+    };
+    const queues = roots.map((r) => [start(r)]),
+      seen = queues.map((q) => new Set([poseKey(q[0].state.active)])),
       heads = roots.map(() => 0);
     outer: while (queues.some((q, i) => heads[i] < q.length)) {
       for (let k = 0; k < queues.length; k++) {
@@ -1041,12 +1109,22 @@
           const key = poseKey(next.active);
           if (seen[k].has(key)) continue;
           seen[k].add(key);
-          queues[k].push({
-            state: next,
-            parent: indexInQueue,
-            action,
-            depth: n.depth + 1,
-          });
+          if (indexInQueue === 0 && n.action === 'L' && action === 'R') {
+            // No detour, no extra input or revision on the real spawn branch.
+            queues[k].push({
+              state: roots[k].state,
+              parent: -1,
+              action: null,
+              depth: roots[k].witness.length,
+            });
+          } else {
+            queues[k].push({
+              state: next,
+              parent: indexInQueue,
+              action,
+              depth: n.depth + 1,
+            });
+          }
         }
       }
     }
@@ -1320,14 +1398,16 @@
             if (!job.remaining.includes(t)) break;
             const delta = action === 'CW' ? 1 : action === 'CCW' ? 3 : 2,
               rotation = (target.rotation - delta + 4) % 4;
-            for (const [dx, dy] of kicks[
-              `${t.type === 'I' ? 'I' : 'N'}${rotation}-${target.rotation}`
-            ]) {
+            for (const [dx, dy] of kickTable(
+              t.type,
+              rotation,
+              target.rotation,
+            )) {
               if (!job.remaining.includes(t)) break;
               if (!canWork()) return result();
               const predecessor = {
                 type: t.type,
-                x: target.x - dx,
+                x: target.x - (reflected ? -dx : dx),
                 y: target.y + dy,
                 rotation,
                 lastRotation: null,
@@ -1572,6 +1652,11 @@
     };
   }
   return Object.freeze({
+    withCoordinates,
+    movementKey,
+    requiresOffsetSpawn,
+    reflectX,
+    reflectRotation,
     withCoachNoClear,
     coachClearMetrics,
     withQueries,

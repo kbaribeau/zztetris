@@ -5,7 +5,8 @@ const test = require('node:test'),
   path = require('node:path'),
   vm = require('node:vm');
 const { withPage } = require('./support/page.cjs'),
-  Config = require('../st-coach-config');
+  { generate } = require('../scripts/st-asset-hash.cjs');
+const { version } = generate();
 const input = require('./fixtures/empty-browser-coach-request.json');
 const root = path.resolve(__dirname, '..'),
   base = 'https://zztetris.test/';
@@ -26,7 +27,7 @@ function worker(url, { omitResources = false, omitLeftRoutes = false } = {}) {
     for (const file of files) {
       const u = new URL(file, location);
       assert.equal(u.origin, new URL(base).origin);
-      assert.equal(u.search, '?v=' + Config.ASSET_VERSION);
+      assert.equal(u.search, location.search);
       if (omitLeftRoutes && u.pathname === '/st-left-routes.js') continue;
       imports.push(u.pathname.slice(1));
       vm.runInContext(
@@ -65,11 +66,11 @@ test('worker release: actual page versions local scripts, styles, coach and expl
     )) {
       const u = new URL(element.src || element.href);
       if (u.origin === new URL(base).origin)
-        assert.equal(u.search, '?v=' + Config.ASSET_VERSION, u.href);
+        assert.equal(u.search, '?v=' + version, u.href);
     }
     g.click('#st-reset');
     g.advance(40);
-    assert.equal(urls.at(-1), 'st-worker.js?v=' + Config.ASSET_VERSION);
+    assert.equal(urls.at(-1), 'st-worker.js?v=' + version);
     // Exact user public request, excluding browser metadata, timestamps and report history.
     const w = worker(urls.at(-1));
     w.send(input);
@@ -94,11 +95,11 @@ test('worker release: actual page versions local scripts, styles, coach and expl
     assert.equal(w.sent.at(-1).type, 'exploration');
     assert.ok(w.imports.includes('st-search-trace.js'));
     g.click('#st-explore-capture');
-    assert.equal(urls.at(-1), 'st-worker.js?v=' + Config.ASSET_VERSION);
+    assert.equal(urls.at(-1), 'st-worker.js?v=' + version);
     assert.equal(urls.length, 2);
   }));
 test('worker release: missing resource binding reproduces captured exception and preserves details', () => {
-  const w = worker('st-worker.js?v=' + Config.ASSET_VERSION, {
+  const w = worker('st-worker.js?v=' + version, {
     omitResources: true,
   });
   w.send(input);
@@ -112,7 +113,7 @@ test('worker release: missing resource binding reproduces captured exception and
 // which is where the missing Left route dependency first becomes observable.
 const leftRequest = require('./fixtures/left-routes-browser-coach-request.json');
 test('worker release: captured stable-looking opening evaluates with real Left route dependencies', () => {
-  const w = worker('st-worker.js?v=' + Config.ASSET_VERSION);
+  const w = worker('st-worker.js?v=' + version);
   w.send(leftRequest);
   const message = w.sent[0];
   assert.equal(w.sent.length, 1);
@@ -142,7 +143,7 @@ test('worker release: captured stable-looking opening evaluates with real Left r
   );
 });
 test('worker release: missing Left route module fails early with actionable release diagnostics', () => {
-  const w = worker('st-worker.js?v=' + Config.ASSET_VERSION, {
+  const w = worker('st-worker.js?v=' + version, {
     omitLeftRoutes: true,
   });
   w.send(leftRequest);
@@ -152,11 +153,74 @@ test('worker release: missing Left route module fails early with actionable rele
   assert.equal(message.stage, 'worker-import');
   assert.equal(message.startupDiagnostic, false);
   assert.match(message.message, /STLeftRoutes.prepare.*reload/);
-  assert.equal(message.assetVersion, Config.ASSET_VERSION);
+  assert.equal(message.assetVersion, version);
   assert.ok(message.error.stack);
   assert.equal(message.id, leftRequest.id);
   const { create } = require('../st-diagnostics'),
     d = create({ console: { error() {} } });
   d.captureWorker(message);
-  assert.equal(d.list()[0].context.workerAssetVersion, Config.ASSET_VERSION);
+  assert.equal(d.list()[0].context.workerAssetVersion, version);
+});
+
+test('the shipped token covers the full production and explorer import graph', () => {
+  const current = generate();
+  assert.equal(
+    current.output,
+    current.html,
+    'Refresh ST URLs with node scripts/st-asset-hash.cjs --write',
+  );
+  assert.match(current.version, /^st-[0-9a-f]{24}$/);
+  const files = new Set(current.sources.map(([f]) => f));
+  const w = worker('st-worker.js?v=' + version + '&st-retry=1');
+  w.send({
+    ...input,
+    type: 'explore',
+    traceLimit: 1,
+    options: { ...input.options, timeMs: 0, maxNodes: 0 },
+  });
+  for (const dep of [
+    'st-worker.js',
+    'st-search-trace.js',
+    'st-coach-config.js',
+    'st-lab.js',
+    'styles/st-lab.css',
+    ...w.imports,
+  ])
+    assert(files.has(dep), dep);
+  const changed = (file, update) =>
+    generate((name) => {
+      const bytes = fs.readFileSync(path.join(root, name));
+      return name === file ? Buffer.from(update(bytes.toString())) : bytes;
+    });
+  for (const changedFile of [
+    'st-planner.js',
+    'st-worker.js',
+    'st-search-trace.js',
+    'st-coach-config.js',
+    'st-lab.js',
+    'styles/st-lab.css',
+  ]) {
+    const next = changed(changedFile, (text) => text + '\n');
+    assert.notEqual(next.version, version, changedFile);
+    assert(!next.output.includes(version));
+  }
+  const stale = changed('st-lab.html', (text) =>
+    text.replaceAll(version, 'st-previous'),
+  );
+  assert.equal(stale.output, current.html);
+  assert.equal(
+    stale.version,
+    current.version,
+    'the URLs cannot hash themselves',
+  );
+  assert.throws(
+    () =>
+      changed('st-worker.js', (text) =>
+        text.replace(
+          "importAssets('st-search-trace.js')",
+          'importAssets(computed)',
+        ),
+      ),
+    /literal/,
+  );
 });

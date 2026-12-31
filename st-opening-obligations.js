@@ -12,9 +12,10 @@
  *
  * State contains no board, public inventory, bag archive, spent-piece list,
  * completed Reset, milestone timestamp, total earned/spent count or tape.
- * Pre-clear T/Z thresholds and S-minus-L imbalance are needed only while their
- * conditions remain live. The first Reset T ID is retained only until this
- * Reset ends; cross-episode identity uniqueness belongs to public inventory.
+ * Clearing the original cap can precede one or both filler Ts. Keep just
+ * the outstanding count, S-minus-L imbalance and remaining quality eligibility.
+ * Retain the first Reset T ID until this Reset ends. Public inventory owns
+ * cross-episode identity uniqueness.
  * Effects describe ONE operation and must not be appended to this state.
  *
  * Integration boundaries still requiring joint migration:
@@ -201,17 +202,31 @@
       const o = state.opening;
       if (o !== null) {
         check(
-          object(o) && ['allocation', 'quality'].includes(o.kind),
+          object(o) && ['allocation', 'deferred-t', 'quality'].includes(o.kind),
           'opening duty',
         );
         shape(
           o,
           o.kind === 'allocation'
             ? ['kind', 'rightZ', 'imbalance', 'roof']
-            : ['kind', 'imbalance'],
+            : o.kind === 'deferred-t'
+              ? ['kind', 'imbalance', 'remaining', 'qualityLost']
+              : ['kind', 'imbalance'],
           'opening duty',
         );
         check(integer(o.imbalance), 'S-minus-L imbalance');
+        if (o.kind === 'deferred-t') {
+          check(
+            state.known &&
+              state.firstTsd &&
+              state.profile.capEstablished &&
+              !state.allocationVerified &&
+              !state.qualityCandidate &&
+              [1, 2].includes(o.remaining) &&
+              typeof o.qualityLost === 'boolean',
+            'deferred opening Ts',
+          );
+        }
         if (o.kind === 'allocation') {
           check([0, 1].includes(o.rightZ), 'opening allocation');
           if (o.roof !== null) {
@@ -260,7 +275,9 @@
         'verified allocation boundary',
       );
       check(
-        !state.mandatoryZ || state.allocationVerified,
+        !state.mandatoryZ ||
+          state.allocationVerified ||
+          o?.kind === 'deferred-t',
         'mandatory Z boundary',
       );
       check(
@@ -431,7 +448,11 @@
         requiredNonRightT = null,
         requiredNonRightZ = null;
       if (state.known) {
-        if (state.firstTsd) {
+        if (state.opening?.kind === 'deferred-t') {
+          status = profileLost(state) ? 'out-of-profile' : 'pending';
+          requiredNonRightT = state.opening.remaining;
+          requiredNonRightZ = Number(state.mandatoryZ);
+        } else if (state.firstTsd) {
           status = state.allocationVerified
             ? state.mandatoryZ
               ? !state.profile.violation && !state.profile.departure
@@ -498,6 +519,16 @@
         state.opening = null;
         addEffect(effects, 'quality-disqualified', { reason });
       }
+    }
+    function finishAllocation(state, effects, duty) {
+      state.allocationVerified = true;
+      state.qualityCandidate = !duty.qualityLost;
+      state.opening = state.qualityCandidate
+        ? { kind: 'quality', imbalance: duty.imbalance }
+        : null;
+      addEffect(effects, 'opening-allocation-verified', {
+        mandatoryZ: state.mandatoryZ,
+      });
     }
     function baseline(state, effects) {
       check(pendingSpend(state.z) !== null, 'exact pending Z debit required');
@@ -682,11 +713,24 @@
           e.clearedRows,
         ).filter((c) => live.has(c.join(',')));
       }
+      // A non-clearing filler T still belongs to Opening after an early score.
+      // Reset, scoring and later surplus T locks cannot satisfy this duty.
+      const delayed =
+        state.opening?.kind === 'deferred-t' ? state.opening : null;
+      const payT =
+        !!delayed &&
+        !postOpening &&
+        !wasActive &&
+        e.type === 'T' &&
+        e.lines === 0 &&
+        nonRight &&
+        !e.topOut &&
+        !after.topOut;
       const departure =
         !isCanonical ||
         (place === 'right' && !'ZIT'.includes(e.type)) ||
         (place === 'cross-right' && !isTsd) ||
-        (e.type === 'T' && !isTsd && !observed) ||
+        (e.type === 'T' && !isTsd && !observed && !payT) ||
         (e.type === 'Z' && !nonRight && !e.cells.every(([x]) => x >= 8)) ||
         e.topOut;
       if (!state.known) {
@@ -757,21 +801,26 @@
               context.before.board[y]?.[x] === 'Z' && e.clearedRows.includes(y),
           );
         if (
-          duty?.kind === 'allocation' &&
+          exactCap &&
           !state.profile.violation &&
-          p.t === 2 &&
           duty.rightZ === 1 &&
-          exactCap
+          (p.t === 2 || (!replayV1 && !wasActive && !postOpening))
         ) {
-          state.allocationVerified = true;
           state.mandatoryZ = p.z === 0;
-          state.thirdTWindow = true;
-          state.qualityCandidate = true;
-          state.opening = { kind: 'quality', imbalance: duty.imbalance };
-          addEffect(effects, 'opening-allocation-verified', {
-            mandatoryZ: state.mandatoryZ,
-          });
-          if (!state.mandatoryZ && p.checkpoint) baseline(state, effects);
+          if (p.t === 2) {
+            state.thirdTWindow = true;
+            finishAllocation(state, effects, duty);
+            if (!state.mandatoryZ && p.checkpoint) baseline(state, effects);
+          } else {
+            // Preserve only observed credit. The cap proof was checked against
+            // the actual original roof above. A later double cannot replace it.
+            state.opening = {
+              kind: 'deferred-t',
+              imbalance: duty.imbalance,
+              remaining: 2 - p.t,
+              qualityLost: false,
+            };
+          }
         } else state.opening = null;
         state.profile.before = null;
       } else if (!wasFirst && state.opening?.kind === 'allocation') {
@@ -817,6 +866,24 @@
           if (!state.profile.departure)
             addEffect(effects, 'profile-departure', { pieceId: piece.id });
           state.profile.departure = true;
+        }
+      }
+      if (state.opening?.kind === 'deferred-t') {
+        const pending = state.opening;
+        if (
+          state.profile.violation ||
+          state.profile.departure ||
+          observed ||
+          operation.centerEffects.some((p) => p.status === 'debt-invalidated')
+        )
+          pending.qualityLost = true;
+        if (payT) {
+          pending.remaining--;
+          addEffect(effects, 'opening-T-paid', { pieceId: piece.id });
+          // Do not reopen the pre-score third-T retention window or carry
+          // a former board-quality checkpoint across a score.
+          if (pending.remaining === 0)
+            finishAllocation(state, effects, pending);
         }
       }
       // Consumer priority is deliberately broader than baseline eligibility. The
@@ -866,12 +933,18 @@
     function checklist(state) {
       const p = state?.profile?.before,
         thresholds = object(p) ? p : null;
-      const t = state?.allocationVerified ? 2 : (thresholds?.t ?? null);
-      const z = state?.allocationVerified
-        ? state.mandatoryZ
-          ? 0
-          : 1
-        : (thresholds?.z ?? null);
+      const waiting = state?.opening?.kind === 'deferred-t';
+      const t = state?.allocationVerified
+        ? 2
+        : waiting
+          ? 2 - state.opening.remaining
+          : (thresholds?.t ?? null);
+      const z =
+        state?.allocationVerified || waiting
+          ? state.mandatoryZ
+            ? 0
+            : 1
+          : (thresholds?.z ?? null);
       return [
         {
           label: 'Two non-right T placements',

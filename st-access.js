@@ -45,7 +45,7 @@
         visited: 0,
       };
     const id = JSON.stringify([
-      options.rules || R.PROFILE.id,
+      R.movementKey(options.rules || R.PROFILE.id),
       board.map((r) => r.replace(/[IJLOSTZX#]/g, '#')),
       cells,
     ]);

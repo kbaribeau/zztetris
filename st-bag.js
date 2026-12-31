@@ -71,7 +71,14 @@
     const p = possibilities(k);
     return p.length === 1 ? p[0] : null;
   }
+  function mapMask(mask, transform) {
+    let result = 0;
+    for (const type of TYPES)
+      if (mask & bit(type)) result |= bit(transform(type));
+    return result;
+  }
   return Object.freeze({
+    mapMask,
     fromObserved,
     consume,
     forcedNext,

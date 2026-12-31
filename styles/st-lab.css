@@ -70,6 +70,13 @@ select {
   max-width: 400px;
   margin: 0 auto 14px;
 }
+#st-toggle[aria-pressed='false'],
+.lab-phase.advice-hidden > .lab-phase-badge,
+.lab-phase.advice-hidden > .lab-resource-badge {
+  color: #aaa;
+  border-color: #777;
+  filter: grayscale(1);
+}
 .lab-phase-badge,
 .lab-resource-badge {
   box-sizing: border-box;
@@ -457,4 +464,36 @@ footer {
 #st-extra-z[data-state='opening-pending'] .lab-badge-mark,
 #st-extra-z[data-state='opening-pending'] .lab-badge-annotation {
   display: none;
+}
+
+.st-coach-controls,
+.st-mirror-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.st-mirror-control {
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+#st-mirror {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #ffc85b;
+}
+#st-mirror:focus-visible {
+  outline: 3px solid #ffc85b;
+  outline-offset: 3px;
+}
+#st-orientation {
+  margin: 6px 0;
+}
+main:not(.st-mirrored) .st-source-orientation {
+  display: none;
+}
+.st-mirrored .lab-resource-badge .lab-badge-mark svg {
+  transform: scaleX(-1);
 }

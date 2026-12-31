@@ -504,8 +504,7 @@
     const start = R.createState({ board, active: 'Z', canHold: false });
     if (!R.fits(board, start.active)) return null;
     const witness = [
-      'R',
-      'R',
+      ...Array(5 - start.active.x).fill('R'),
       'CW',
       ...Array(top - 1 - R.PROFILE.spawn.y).fill('SD'),
       'L',
@@ -607,7 +606,7 @@
   // arrival. Only useful first fills (no new left holes) are extended, at most two
   // locks. This deliberately does not turn a missing route into impossibility.
   function leftSubstitutes(board) {
-    const key = board.join('');
+    const key = R.movementKey(board.join(''));
     if (substituteCache.has(key)) return substituteCache.get(key);
     const before = covered(board, [0, 1, 2, 3]),
       out = [];
@@ -1044,14 +1043,15 @@
     const notches = options.notches ?? notchPattern(board);
     // Identical occupancy can carry a different translated scoring phase. Never
     // reuse partner evidence from another phase (or from an unanchored board).
-    const key =
+    const key = R.movementKey(
       board.map((r) => r.replace(/[IJLOSTZX#]/g, '#')).join('') +
-      JSON.stringify([
-        notches.status,
-        notches.anchorRow,
-        notches.protectedRows,
-        notches.blockedRows,
-      ]);
+        JSON.stringify([
+          notches.status,
+          notches.anchorRow,
+          notches.protectedRows,
+          notches.blockedRows,
+        ]),
+    );
     if (cache.has(key)) return cache.get(key);
     const h = heights(board),
       left = h.slice(0, 4),

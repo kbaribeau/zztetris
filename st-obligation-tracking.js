@@ -612,6 +612,7 @@
       'reset-started',
       'reset-invalidated',
       'reset-rejected',
+      'opening-T-paid',
       'opening-Z-paid',
       'optional-Z-debited',
       'first-tsd',
@@ -836,8 +837,42 @@
         event.spin !== 'full'
       )
         add('effect-mismatch', { domain: 'account', status: e.status });
+    // Check the original-cap transition and each payment independently
+    // of the later quality decision. Ordinary Reset payments stay distinct.
+    const pending = b.opening?.kind === 'deferred-t',
+      starts = !pending && a.opening?.kind === 'deferred-t',
+      paid =
+        pending &&
+        isLock &&
+        !before.state.sl.handoff &&
+        b.reset.status !== 'active' &&
+        p?.type === 'T' &&
+        event.type === 'T' &&
+        event.lines === 0 &&
+        !event.topOut &&
+        event.cells.every(([x]) => x < 7),
+      finished = paid && b.opening.remaining === 1;
+    if (
+      starts &&
+      (!has('first-tsd') ||
+        b.opening?.kind !== 'allocation' ||
+        b.opening.rightZ !== 1 ||
+        a.opening.remaining !== 2 - b.profile.before.t ||
+        a.mandatoryZ !== (b.profile.before.z === 0))
+    )
+      add('account-effect-mismatch', { field: 'deferred opening' });
+    if (
+      paid !== has('opening-T-paid') ||
+      (paid && get('opening-T-paid')[0]?.pieceId !== p.id) ||
+      (pending &&
+        !finished &&
+        (a.opening?.kind !== 'deferred-t' ||
+          a.opening.remaining !== b.opening.remaining - Number(paid))) ||
+      (finished && !has('opening-allocation-verified'))
+    )
+      add('account-effect-mismatch', { field: 'deferred opening payment' });
     for (const e of get('opening-allocation-verified'))
-      if (!has('first-tsd') || e.mandatoryZ !== a.mandatoryZ)
+      if ((!has('first-tsd') && !finished) || e.mandatoryZ !== a.mandatoryZ)
         add('effect-mismatch', { domain: 'account', status: e.status });
     for (const e of get('quality-disqualified'))
       if (
@@ -857,7 +892,9 @@
       isLock &&
       (event.type === 'T' ||
         (event.type === 'Z' && nonRight && event.lines === 0 && !b.mandatoryZ));
-    if (a.thirdTWindow !== (verified ? true : b.thirdTWindow && !closesThird))
+    if (
+      a.thirdTWindow !== (verified ? !finished : b.thirdTWindow && !closesThird)
+    )
       add('account-effect-mismatch', { field: 'thirdTWindow' });
     const closesQuality =
       has('baseline-established') ||
@@ -868,10 +905,13 @@
       );
     if (
       a.qualityCandidate !==
-      ((b.qualityCandidate || verified) && !closesQuality)
+      ((b.qualityCandidate ||
+        (verified &&
+          !(finished && (b.opening.qualityLost || a.profile.violation)))) &&
+        !closesQuality)
     )
       add('account-effect-mismatch', { field: 'qualityCandidate' });
-    if (!b.mandatoryZ && a.mandatoryZ && !verified)
+    if (!b.mandatoryZ && a.mandatoryZ && !verified && !starts)
       add('account-effect-mismatch', { field: 'mandatoryZ' });
     const rightZ =
       isLock &&
@@ -897,6 +937,7 @@
     if (
       a.opening &&
       a.opening.kind !== b.opening?.kind &&
+      !starts &&
       !(a.opening.kind === 'quality' && verified)
     )
       add('opening-duty-created-without-effect', { kind: a.opening.kind });

@@ -9,6 +9,5 @@
   return Object.freeze({
     SEARCH_TIME_MS: 5000,
     SEARCH_MAX_NODES: 90000,
-    ASSET_VERSION: 'st-assets-20261214-1',
   });
 });

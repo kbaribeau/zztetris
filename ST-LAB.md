@@ -4,7 +4,7 @@
 
 `main` is the current development baseline. The lab is still being developed toward a polished player release; implementation correctness and player-release acceptance are separate claims.
 
-- Coaching supports the right-hand stack under `st-zero-v2`: zero gravity, manual hard-drop lock, SRS+ and unlimited hold swaps. The vision's broader gravity support is not implemented.
+- Coaching supports normal and mirrored ST under `st-zero-v2` with zero gravity, manual hard-drop lock, SRS+ and unlimited hold swaps. The vision's broader gravity support is not implemented.
 - Advice proves only a finite executable continuation within supported geometry and public supply. It can abstain, does not establish impossibility, and does not guarantee arbitrary recovery or indefinite sustainable play.
 - Position-only imports leave prior resource history unknown. Native current coaching sessions carry explicit facts; retired historical session/tape formats are not supported.
 - ST Lab offers Undo. Redo and full Fumen editing are unavailable in the lab. Use the [external Fumen viewer](https://fumen.sixwi.de/) for diagram review.
@@ -12,7 +12,7 @@
 
 Planning limits and watchdogs remain operational safeguards, not release-quality targets. Development can continue on `main` with these limitations disclosed.
 
-The lab offers separate bounded opening and maintenance coaching for a **right-hand ST stack**, without guaranteeing indefinite survival. The screen offers exactly two play modes: **Empty board** (partial construction using visible pieces) and **Stable ST stack** (the existing Independent rebuild position, the default). The other development fixtures remain internal regression inputs, not selectable starts.
+The lab offers separate bounded opening and maintenance coaching for **normal and mirrored ST stacks**. In both orientations you can choose between **Empty board** (partial construction using visible pieces) and **Stable ST stack** (the existing Independent rebuild position, the default). The other development fixtures remain internal regression inputs, not selectable starts.
 
 Current [opening allocation and delayed quality](docs/st-opening-allocation.md) keep a known missing opening Z and early Center/S/L obligations distinct from optional stack growth. Imported geometry alone does not invent this history or an Extra-Z allowance.
 
@@ -22,6 +22,8 @@ The last selected play mode is saved locally as `stLabMode`; unknown or retired 
 
 [Open ST Lab](https://kbaribeau.github.io/zztetris/) from the site home page or use the [direct lab URL](https://kbaribeau.github.io/zztetris/st-lab.html). Both open the same lab and share saved settings.
 
+- **Mirror ST**, below the field, puts the scoring side on the left. Controls stay physical. Right still moves right and clockwise still turns clockwise. A new visit opens normal ST. Switching sides starts over. After a move or an import, the lab asks you to confirm. Empty-board play keeps the opening bag reflected and draws fresh later bags. Switching away from an imported position starts an empty game. Export first to keep your position.
+- In mirrored play the physical scoring side occupies columns 1–3, Center 4–6 and the usual Left build 7–10. Read the strategy terms in this guide and the linked opening diagrams in normal coordinates. A normal J becomes L, L becomes J, S becomes Z and Z becomes S. T, O and I keep their types. The badges and placement explanations follow the displayed board.
 - The first badge above the field names **Opening**, **Mid-game**, or **Reset**. A qualifying player Left T starts observed Reset and counts as its first T only after the accepted Opening handoff, independently of advice. The first TSD alone does not end Opening. Selecting new Reset advice still requires known current opening allocation and late Midgame eligibility; unknown or out-of-profile observed Reset does not grant supported advice. Its second actual zero-clear T wholly in Left ends the phase immediately, even if Midgame must rebuild support. Undo and native session checkpoints restore actual progress. A search miss, quad cleanup or Restart does not invent a Reset. Placement explanations remain below the board. See the [Reset contract](docs/st-reset-coach.md).
 - **Undo last placement** (configured Undo key, default T) restores the start of the previous completed placement, before its holds, moves and rotations. It also discards any movement of the current piece. Undo is available after a top-out or finite-queue exhaustion. The last 100 placements are retained; restart, mode changes and imports clear this history. Redo is not currently offered in the ST Lab.
 - Undo preserves the same generated piece sequence using a private append-only tape and rewindable cursor. It restores public bag evidence, stream position, opening phase and any saved coaching commitment, then requests fresh validation. Private tape/history never enter advice requests or exported snapshots; already-seen future pieces are not treated as currently visible. Late worker replies are rejected by worker identity and request/revision checks; a session import may preserve its saved revision for source-proof replay.
@@ -31,11 +33,19 @@ The last selected play mode is saved locally as `stLabMode`; unknown or retired 
 - The lab has its own explicit `st-zero-v2` rules: 10×40 board, zero gravity, manual hard-drop lock, SRS+ kicks including 180°, and **unlimited hold swaps**. Existing v1 fixtures and imports explicitly migrate to v2 in the lab; the kernel retains v1 for historical replay. Unlimited hold swaps the same two pieces, not the whole queue. See [rules contract](docs/st-rules-contract.md).
 - **Restart current board** restores the starting position, pose, hold, preview and coaching phase, including an imported origin. The configured Reset key (default R) instead starts a fresh random piece sequence from the starting board for built-in starts and plain position imports; for coaching sessions and private practice packages, it restores the imported session and any supplied tape exactly. Both actions reset the footer totals and Undo history. Empty-board advice checks finite legal construction prefixes, then hands off only after an actual canonical clear and a freshly checked maintenance continuation. See [opening scope and limits](docs/st-opening.md).
 - **Pieces locked and cleared lines** share a neutral two-column footer attached below the board, separate from phase/resource badges. “Pieces locked” counts actual completed hard-drop placements, including non-clears and a terminal lock—not draws, previews, active pieces or HOLD swaps. “Lines cleared” remains the total actual rows cleared. Both grouped totals share a visible “since start” qualifier for fixtures and empty-board games or “since import” for imported positions/sessions/private practice, without inventing earlier history from an existing heap or imported coaching evidence. Undo restores both totals; Restart and mode changes reset them. Each polite accessible status includes its total and baseline. These session-only statistics are not exported or sent to the coach.
-- Snapshot export contains only visible state and optional observed bag evidence. Import accepts at most six preview pieces. Missing history remains unknown. [Review packets](docs/st-review-packet-generator.md) include separate Fumen diagrams for viewing and ST Lab snapshots for play.
+- Snapshot export contains the visible physical position, optional observed bag evidence and the mirrored flag when applicable. Import accepts at most six preview pieces. Missing history remains unknown. [Review packets](docs/st-review-packet-generator.md) include separate Fumen diagrams for viewing and ST Lab snapshots for play.
 - Open **Position and session import / export** (collapsed by default), then drop one ST Lab link or JSON file into the dashed target, or use the file chooser. A rejected import shows the exact validator message without changing the game or moving focus. A non-readable link can be downloaded as JSON and dropped as a file. Exports are JSON downloads.
 - Diagnostics show checked lock horizon, node count, elapsed time, budget status and executable continuation. A geometric slot or heuristic score is not proof that its required piece will arrive or enter.
 
 ## Architecture and information contract
+
+### One ST coach, two orientations
+
+The controller keeps public piece identities, visible preview, bag knowledge, accounting, opening, retained plans, Reset progress and Undo in canonical ST coordinates. The worker receives that same public request and a mirrored flag. The ordinary planner runs in both modes. Keep new strategy logic in this frame and get movement and spawns from `STRules`.
+
+`STRules.withCoordinates` scopes a synchronous decision or input. Spawn and ordered kick offsets are projections of the native rules, including the physical rotation evidence. This applies inside placement enumeration, target searches, T access and all Hold and next-piece successors. A three-wide piece still spawns at physical x=3, which projects to x=4. Fixed opening inputs are adjusted from their reference anchor before the usual checks. The placement search keeps the normal traversal order when a real one-tap shift from spawn reaches the reference anchor. It retains the true spawn as the direct route, and it starts there if that shift is blocked. Extra routes through a spawn that cannot shift to the usual anchor remain eligible. For deeper exploration the same planner prefers paths through aligned spawns when those paths alone fill a diverse beam. Key cached movement proofs by frame with `STRules.movementKey`. A 180° turn from rotation 0 or 2 can select a different kick. The planner can find another route, select a different supported placement or abstain.
+
+`STMirror` converts physical controls, poses, colors, bag masks, targets and player-facing explanations. Player inputs run through the native engine. Before displaying mirrored advice, the page also checks its visible continuation in physical coordinates. Diagnostic proofs and obligation keys use the canonical vocabulary. For paired development checks, reflect the actual deal including Hold, all revealed pieces and future draws in the host. The worker sees only the public position. Compare the normalized locked cells, spin class, clears, supply and subsequent spawn. Matching keystrokes or lifetime scores are not guaranteed.
 
 Stored Left and Center continuations are mostly an optimization, but also a library of known good play. They could be used as an education tool for human players; that feature has not been developed. Catalog lookup does not replace checks of current supply, resource obligations and executable witnesses. See the [vision](docs/st-lab-vision.md#stored-continuations) and [coach-specific Left catalogs](docs/st-left-continuation-sets.md).
 
@@ -254,9 +264,9 @@ current facts without claiming a verified historical witness.
 ## Versioned coaching-session export
 
 The import box accepts either the existing lightweight position JSON or a
-`zztetris-st-session` envelope (`schemaVersion: 2`). **Export coaching session**
+`zztetris-st-session` envelope (normal version 2 or mirrored version 3). **Export coaching session**
 adds the current recommendation inputs to the visible position; **Export visible
-snapshot** is unchanged. Neither exports unused hidden future bags/RNG, the Undo stack or
+snapshot** uses physical board coordinates and includes `orientation: "mirrored"` only for mirrored play. Neither exports unused hidden future bags/RNG, the Undo stack or
 footer totals. Coaching sessions additionally preserve bounded played-history
 evidence; visible-snapshot exports do not. Imported play has a
 finite visible queue (plus the existing logically forced bag remainder).
@@ -287,8 +297,7 @@ state. Saved advice remains a candidate requiring normal movement, resource and
 access validation. A different coach version discards advice, not current facts.
 Malformed current accounting rejects atomically rather than becoming unknown.
 
-Only session schema 2 and current notch checkpoints are accepted. Old session
-and notch tapes are rejected explicitly. To discard old accounting deliberately,
+A normal version 2 session or unmarked visible snapshot loads in normal ST even if the checkbox is on. Version 3 sessions require `orientation: "mirrored"` and `coordinates: "canonical-st"`. All session fields, including played inputs and any private practice tail, share the same canonical frame. Loading restores the matching orientation. Older readers reject this new schema. Retired version 1 sessions and obsolete notch tapes remain unsupported. To discard old accounting deliberately,
 import a separate position-only JSON, which starts unknown prior allocations.
 Current accounting has no lifetime replay requirement. There are no imported
 capabilities or authenticity claims.
@@ -304,7 +313,7 @@ behavior. Selecting a play mode replaces the imported session origin.
 
 ### Played-history replay evidence
 
-Optional top-level `replay` (its own `schemaVersion: 2`) records a public origin
+Optional top-level `replay` (normal version 2 or mirrored version 3 with `orientation: "mirrored"`) records a public origin
 position and current obligation checkpoint, accepted movement/HOLD/rotation/HD
 inputs, and only the letters actually revealed into preview after each input.
 Accepted handoff, Begin Reset and Left-repair accounting markers are recorded
@@ -395,8 +404,7 @@ rejects the construction. T and Z are excluded from intermediate fillers.
 ## Private practice imports
 
 The file chooser and drop target also accept
-`zztetris-st-practice` schema version 1. This player-only wrapper leaves
-`zztetris-st-session` version 1 unchanged:
+`zztetris-st-practice` schema version 1. This player-only wrapper carries the matching normal or mirrored session and the remaining pieces in that session’s coordinates.
 
 ```json
 {
@@ -657,7 +665,7 @@ for the exact matching, budget, commitment and evidence boundaries.
 
 ### Coaching-session download names
 
-`Export coaching session` requests a JSON download of the **current played session**. **Export visible snapshot** downloads only the visible position. The browser/user controls the final name and destination (including duplicate-file renaming). Optional top-level `suggestedFileName` on a visible snapshot, `zztetris-st-session`, or `zztetris-st-practice` supplies the default download name. A practice wrapper's name overrides its nested session name. Missing/invalid names use `st-lab-coaching-export.json`; names are bounded, stripped of path/control characters and given a `.json` suffix. Old imports remain supported with no schema-version change.
+`Export coaching session` requests a JSON download of the **current played session**. **Export visible snapshot** downloads only the visible position. The browser/user controls the final name and destination (including duplicate-file renaming). Optional top-level `suggestedFileName` on a visible snapshot, `zztetris-st-session`, or `zztetris-st-practice` supplies the default download name. A practice wrapper's name overrides its nested session name. Missing/invalid names use `st-lab-coaching-export.json`; names are bounded, stripped of path/control characters and given a `.json` suffix. Normal saves keep the existing schema. Mirrored coaching sessions use version 3.
 
 The name is transport metadata, not a position, Worker input, source hash, or coaching certificate. It survives ordinary play, hold, Undo, Restart and exported-session reimport; selecting a fresh fixture/random start restores the default. Both exports still exclude private future pieces. A coaching export is always a public session, never the imported practice wrapper or stale textarea content.
 
@@ -718,13 +726,18 @@ back into planning as additional piece knowledge.
 
 ### Static asset releases
 
-The lab's local scripts/styles and both coach workers use the same release token
-(`STCoachConfig.ASSET_VERSION`, also present on the HTML asset URLs). Workers
-propagate their entry URL query to every import, including optional search tracing.
-Bump the token in config and HTML together when publishing lab/worker dependency
-changes. This prevents an old cached worker import list from loading a newer planner
-without its resource module. It does not make server deployments atomic or preserve
-immutable historical assets; after updating the checkout/site, reload the lab HTML.
+The ST page and both of its workers share a content hash. LST has its own
+hash for its page and worker. The pre-commit hook reads the staged scripts,
+styles, worker and imports, including lazy search tracing. A change to a
+shared dependency refreshes both labs. Coach changes refresh their URLs
+without editing search settings. If you work without the hook, run
+`node scripts/st-asset-hash.cjs --write` before staging the page. Run
+`node scripts/st-asset-hash.cjs --check` to verify a prepared tree.
+
+Reload the page after deployment. Content-based URLs prevent mismatched cached
+imports on a fresh page. They cannot make a server rollout atomic.
+If a cached LST page from before versioning loads the new script, it uses
+the coach loaded on that page until the next refresh.
 
 `st-worker-asset-version.test.cjs` checks the real page URLs and real classic worker
 imports using a minimized public empty-board request from the browser failure.
@@ -741,7 +754,9 @@ non-Right Ts, the required non-Right Z, the initial Right Z cap, and the first
 T-spin double. Checkmarks come from current accounting, not the recommended
 continuation. Unknown or retired unverified allocation is labeled "not confirmed";
 no piece history is added for the display. These four checks are not the entire
-handoff eligibility test.
+handoff eligibility test. A Double that clears the original Z cap early keeps
+the observed T and Z counts. The remaining non-clearing placements can
+complete the checklist later. Extra Z still waits for [opening quality](docs/st-opening-allocation.md).
 
 Coach diagnostics includes `lookupContinuations`: the distinct Left routes
 actually returned for the current root position, in first-returned order, plus
@@ -751,16 +766,23 @@ Future-position searches are excluded. A `not-queried` result differs from a
 query that returned no matches, and old routes are not shown as current after
 input changes the position.
 
-### Checked immediate right-side maintenance
+### Checked immediate maintenance
 
 Midgame decisions may retain a checked one-lock action when broader continuation
-search cannot certify a plan: only a canonical right Z cap or a full right T-spin
-double. This is labeled `immediate`, not `supported`, with a certified horizon of
+search cannot certify a plan: a canonical right Z cap, a full right T-spin
+double, or a checked S-shelf repair. This is labeled `immediate`, not `supported`, with a certified horizon of
 zero and a legal horizon of one. Existing unresolved obligations are carried by
 the shared factual reducer. The local checks reject new or invalidated resource
 obligations, structural damage and covered cells; a cap also needs a replayable
 geometric T entry and cannot preempt an executable cleanup I. They do not claim
 that future repairs, T supply or a post-double rebuild have been proven.
+
+For a hanging S at the Left/Center seam, an I shelf is eligible only with
+a replayable J beside it and a subsequent full Right double from literal public
+supply. The current notch must survive, no active Center or hanging obligation
+may compete, and a cleanup-I position is ineligible. After the I, the coach
+checks the J and double again. This local geometry check neither erases earlier
+unclassified S/L history nor promises that the crossing will clear on a later bag.
 
 Local validation consumes the same decision budget, before deeper search. A
 validated action survives later budget exhaustion. Movement and HOLD recheck

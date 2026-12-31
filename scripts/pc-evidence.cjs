@@ -26,7 +26,7 @@ const dependencies = Object.freeze([
 ]);
 const schema = 'pc-four-line-primary-v1';
 const policy = Object.freeze({
-  id: 'pc-visible-native-balanced-coverage-v4',
+  id: 'pc-visible-native-revealed-finish-v8',
   rules: R.PROFILE.id,
   generator: 'lcg32-1664525-1013904223-fisher-yates-IJLOSTZ-v1',
   preview: 6,
@@ -143,6 +143,13 @@ function work(advice) {
     nativeDepth: advice.provedDepth || 0,
     provedPC: !!advice.projectedPC,
     retained: !!advice.retained,
+    conditionalCases: advice.conditionalProofs?.length || 0,
+    conditionalActivated: !!advice.conditionalActivated,
+    setupCases: advice.setupCases || 0,
+    setupSwitch: !!advice.setupSwitch,
+    setupLower: advice.setupLower || 0,
+    setupOriginalUpper: advice.setupOriginalUpper || 0,
+    setupUnknown: advice.setupUnknown || 0,
   };
 }
 function verifyEpisode(

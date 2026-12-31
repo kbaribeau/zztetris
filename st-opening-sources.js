@@ -45,6 +45,15 @@
           ),
         }));
       const byId = new Map(patterns.map((p) => [p.id, p]));
+      // Catalogue inputs start at the reference anchor. The physical spawn
+      // of a three-wide piece can already be a column farther right in the
+      // coach's frame. Reuse the route, cancelling the first shift if able.
+      // This never changes a pose. The actual replay below still has to pass.
+      function spawnWitness(edge) {
+        const { type, witness } = edge;
+        if (R.spawn(type).x === R.PROFILE.spawn.x) return witness;
+        return witness[0] === 'R' ? witness.slice(1) : ['L', ...witness];
+      }
       const cellsKey = (cells) =>
         cells
           .map((c) => c.join(','))
@@ -227,7 +236,7 @@
                           type: state.hold,
                           from: mask,
                           to: 127,
-                          spawnWitness: e.witness.slice(),
+                          spawnWitness: spawnWitness(e).slice(),
                         },
                         status: 'held-final',
                       }
@@ -258,7 +267,7 @@
                 const type = root.state.active?.type,
                   e = type ? p.edgeMap.get(mask + ':' + type) : null;
                 if (!e) continue;
-                const witness = root.prefix.concat(e.witness);
+                const witness = root.prefix.concat(spawnWitness(e));
                 spend(witness.length);
                 replayInputs += witness.length;
                 // The cached spawn string is only a candidate. It is replayed from the

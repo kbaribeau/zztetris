@@ -22,6 +22,7 @@ module.exports = Object.freeze([
   'st-coach-config.js',
   'st-rules.js',
   'st-bag.js',
+  'st-mirror.js',
   'st-structure.js',
   'st-paired-repair.js',
   'st-access.js',

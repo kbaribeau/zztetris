@@ -185,7 +185,12 @@ test('LST worker ignores stale results and stops cleanly on timeout or error', (
       jobs = [];
     w.Worker = class {
       constructor(name) {
-        assert.equal(name, 'lst-worker.js');
+        assert.equal(
+          name,
+          'lst-worker.js?v=' +
+            require('../scripts/st-asset-hash.cjs').generate(undefined, 'lst')
+              .version,
+        );
       }
       postMessage(data) {
         jobs.push({ worker: this, data });

@@ -5,210 +5,217 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>ZZTetris · ST stacking lab</title>
     <link rel="icon" href="assets/pieceSprite/z.png" />
-    <link rel="stylesheet" href="styles/st-lab.css?v=st-assets-20261214-1" />
     <link
       rel="stylesheet"
-      href="styles/navigation.css?v=st-assets-20261214-1"
+      href="styles/st-lab.css?v=st-cb4767b9cf52d4d23e3510ae"
+    />
+    <link
+      rel="stylesheet"
+      href="styles/navigation.css?v=st-cb4767b9cf52d4d23e3510ae"
     />
     <template id="st-lab-assets">
       <script
-        src="lab-player.js?v=st-assets-20261214-1"
+        src="lab-player.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="LabPlayer"
       ></script>
       <script
-        src="st-diagnostics.js?v=st-assets-20261214-1"
+        src="st-diagnostics.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STDiagnostics"
       ></script>
-      <script src="st-diagnostics-ui.js?v=st-assets-20261214-1"></script>
+      <script src="st-diagnostics-ui.js?v=st-cb4767b9cf52d4d23e3510ae"></script>
       <script
-        src="training-settings.js?v=st-assets-20261214-1"
+        src="training-settings.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="TrainingSettings"
       ></script>
       <script
-        src="st-binding.js?v=st-assets-20261214-1"
+        src="st-binding.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STBinding"
       ></script>
       <script
-        src="st-rules.js?v=st-assets-20261214-1"
+        src="st-rules.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STRules"
       ></script>
       <script
-        src="st-bag.js?v=st-assets-20261214-1"
+        src="st-bag.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STBag"
       ></script>
       <script
-        src="st-fixtures.js?v=st-assets-20261214-1"
+        src="st-mirror.js?v=st-cb4767b9cf52d4d23e3510ae"
+        data-ready="STMirror"
+      ></script>
+      <script
+        src="st-fixtures.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STFixtures"
       ></script>
       <script
-        src="st-structure.js?v=st-assets-20261214-1"
+        src="st-structure.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STStructure"
       ></script>
       <script
-        src="st-paired-repair.js?v=st-assets-20261214-1"
+        src="st-paired-repair.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STPairedRepair"
       ></script>
       <script
-        src="st-access.js?v=st-assets-20261214-1"
+        src="st-access.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STAccess"
       ></script>
       <script
-        src="st-pattern-history.js?v=st-assets-20261214-1"
+        src="st-pattern-history.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STPatternHistory"
       ></script>
       <script
-        src="st-left-foundation.js?v=st-assets-20261214-1"
+        src="st-left-foundation.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftFoundation"
       ></script>
       <script
-        src="st-opening-patterns.js?v=st-assets-20261214-1"
+        src="st-opening-patterns.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STSourcePatterns"
       ></script>
       <script
-        src="st-coach-config.js?v=st-assets-20261214-1"
+        src="st-coach-config.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STCoachConfig"
       ></script>
       <script
-        src="st-reset-policy.js?v=st-assets-20261214-1"
+        src="st-reset-policy.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STResetPolicy"
       ></script>
       <script
-        src="st-public-inventory.js?v=st-assets-20261214-1"
+        src="st-public-inventory.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STPublicInventory"
       ></script>
       <script
-        src="st-handoff-continuity.js?v=st-assets-20261214-1"
+        src="st-handoff-continuity.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STHandoffContinuity"
       ></script>
       <script
-        src="st-center-obligations.js?v=st-assets-20261214-1"
+        src="st-center-obligations.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STCenterObligations"
       ></script>
       <script
-        src="st-obligation-admission.js?v=st-assets-20261214-1"
+        src="st-obligation-admission.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationAdmission"
       ></script>
       <script
-        src="st-resource-search.js?v=st-assets-20261214-1"
+        src="st-resource-search.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STResourceSearch"
       ></script>
       <script
-        src="st-sl-obligations.js?v=st-assets-20261214-1"
+        src="st-sl-obligations.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STSLObligations"
       ></script>
       <script
-        src="st-opening-obligations.js?v=st-assets-20261214-1"
+        src="st-opening-obligations.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STOpeningObligations"
       ></script>
       <script
-        src="st-left-obligations.js?v=st-assets-20261214-1"
+        src="st-left-obligations.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftObligations"
       ></script>
       <script
-        src="st-obligation-state.js?v=st-assets-20261214-1"
+        src="st-obligation-state.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationState"
       ></script>
       <script
-        src="st-obligation-context.js?v=st-assets-20261214-1"
+        src="st-obligation-context.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationContext"
       ></script>
       <script
-        src="st-obligation-inverse.js?v=st-assets-20261214-1"
+        src="st-obligation-inverse.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationInverse"
       ></script>
       <script
-        src="st-obligation-projection.js?v=st-assets-20261214-1"
+        src="st-obligation-projection.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationProjection"
       ></script>
       <script
-        src="st-obligation-assessment.js?v=st-assets-20261214-1"
+        src="st-obligation-assessment.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationAssessment"
       ></script>
       <script
-        src="st-obligation-route.js?v=st-assets-20261214-1"
+        src="st-obligation-route.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationRoute"
       ></script>
       <script
-        src="st-obligation-resources.js?v=st-assets-20261214-1"
+        src="st-obligation-resources.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationResources"
       ></script>
       <script
-        src="st-opening-eligibility.js?v=st-assets-20261214-1"
+        src="st-opening-eligibility.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STOpeningEligibility"
       ></script>
       <script
-        src="st-plan-continuity.js?v=st-assets-20261214-1"
+        src="st-plan-continuity.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STPlanContinuity"
       ></script>
       <script
-        src="st-resource-provider.js?v=st-assets-20261214-1"
+        src="st-resource-provider.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STResourceProvider"
       ></script>
       <script
-        src="st-obligation-tracking.js?v=st-assets-20261214-1"
+        src="st-obligation-tracking.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STObligationTracking"
       ></script>
       <script
-        src="st-left-context.js?v=st-assets-20261214-1"
+        src="st-left-context.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftContext"
       ></script>
       <script
-        src="st-midgame-coaches.js?v=st-assets-20261214-1"
+        src="st-midgame-coaches.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STMidgameCoaches"
       ></script>
       <script
-        src="st-reset-coach.js?v=st-assets-20261214-1"
+        src="st-reset-coach.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STResetCoach"
       ></script>
       <script
-        src="st-left-contours.js?v=st-assets-20261214-1"
+        src="st-left-contours.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftContours"
       ></script>
       <script
-        src="st-left-dependencies.js?v=st-assets-20261214-1"
+        src="st-left-dependencies.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftDependencies"
       ></script>
       <script
-        src="st-left-routes.js?v=st-assets-20261214-1"
+        src="st-left-routes.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftRoutes"
       ></script>
       <script
-        src="st-planner.js?v=st-assets-20261214-1"
+        src="st-planner.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STPlanner"
       ></script>
       <script
-        src="st-opening-continuations.js?v=st-assets-20261214-1"
+        src="st-opening-continuations.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STSourceContinuations"
       ></script>
       <script
-        src="st-opening-sources.js?v=st-assets-20261214-1"
+        src="st-opening-sources.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STOpeningSources"
       ></script>
       <script
-        src="st-source-scoring.js?v=st-assets-20261214-1"
+        src="st-source-scoring.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STSourceScoring"
       ></script>
       <script
-        src="st-opening.js?v=st-assets-20261214-1"
+        src="st-opening.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STOpening"
       ></script>
       <script
-        src="st-session.js?v=st-assets-20261214-1"
+        src="st-session.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STSession"
       ></script>
       <script
-        src="st-practice.js?v=st-assets-20261214-1"
+        src="st-practice.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STPractice"
       ></script>
       <script
-        src="st-left-plan.js?v=st-assets-20261214-1"
+        src="st-left-plan.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="STLeftPlan"
       ></script>
       <script
-        src="st-lab.js?v=st-assets-20261214-1"
+        src="st-lab.js?v=st-cb4767b9cf52d4d23e3510ae"
         data-ready="stLab"
       ></script>
-      <script src="navigation.js?v=st-assets-20261214-1"></script>
+      <script src="navigation.js?v=st-cb4767b9cf52d4d23e3510ae"></script>
     </template>
     <script>
       (() => {
@@ -504,9 +511,23 @@
         </div>
       </div>
       <section class="lab-advice" aria-label="Strategy advice">
-        <button id="st-toggle" type="button" aria-pressed="true">
-          Advice ON · KeyA
-        </button>
+        <div class="st-coach-controls">
+          <button id="st-toggle" type="button" aria-pressed="true">
+            Advice ON · KeyA
+          </button>
+          <label class="st-mirror-control">
+            <input
+              id="st-mirror"
+              type="checkbox"
+              autocomplete="off"
+              aria-describedby="st-orientation"
+            />
+            Mirror ST
+          </label>
+        </div>
+        <p id="st-orientation" class="lab-note">
+          Normal ST · Score on the right. Switching sides starts a new game.
+        </p>
         <p id="st-status" role="status" aria-live="polite">Starting coach…</p>
         <button
           type="button"
@@ -517,7 +538,11 @@
           Reload ST Lab
         </button>
         <div id="st-sources" class="lab-note" hidden>
-          <p>Community guidance:</p>
+          <p>
+            Community guidance<span class="st-source-orientation">
+              · Diagrams use normal ST</span
+            >:
+          </p>
           <ul id="st-source-list"></ul>
           <p>
             These guides explain community concepts, not universal placement
