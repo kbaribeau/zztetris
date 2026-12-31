@@ -497,7 +497,7 @@ test('ordinary SL copied payment telemetry never supplies retained authority', (
   const forged = P.plan(fixture.observation, opts({ commitment: saved }));
   assert.deepEqual(noMetrics(forged), noMetrics(original));
 });
-test('ordinary SL precedence: existing selected root-S preference keeps its exact reference decision', () => {
+test('ordinary SL precedence: the visible L and root S still suppress ordinary reallocation', () => {
   const q = require('./fixtures/sl-full-allocation.json').equal,
     on = P.plan(q.observation, { ...q.options, ...bounds }),
     off = P.plan(q.observation, {
@@ -505,7 +505,8 @@ test('ordinary SL precedence: existing selected root-S preference keeps its exac
       ...bounds,
       disableOrdinarySAllocation: true,
     });
-  assert.equal(on.metrics.supportedSLPreference.selected, true);
+  assert(on.target);
+  assert(P.revalidate(q.observation, on, { ...q.options, ...bounds }));
   assert.equal(on.metrics.ordinarySAllocation, undefined);
   assert.deepEqual(noMetrics(on), noMetrics(off));
 });

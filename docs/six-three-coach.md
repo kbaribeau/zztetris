@@ -28,8 +28,8 @@ Client replay validation is additional bounded verification, not search.
 Advice is experimental and may abstain. Moving a piece triggers a fresh
 request; stable-target retention is not implemented. Advice ON/OFF hides both
 target and explanation. Manual invalid clears permanently disqualify the
-current run's milestone, even if the well is restored or the placement undone;
-only a new run resets that qualification. Ordinary line totals remain visible.
+current run's milestone, even if the well is restored or the placement undone.
+Restart or New run resets that qualification. Ordinary line totals remain visible.
 
 ## Development evidence
 
@@ -73,6 +73,12 @@ allowance and beam structure; use the matched 90,000-unit control when assessing
 lookahead depth.
 
 ## Watch or simulate the coach
+
+In manual practice, **Restart** keeps the original active piece and six previews
+and reshuffles later bags. Use the **Restart** key or **New run** to shuffle
+from the start. In the simulator, both controls return to the beginning of the
+current seed and pause. Only **New run** applies changes to mode,
+seed or lock cap.
 
 The browser entry point is **six-three.html → Mode: 6–3 coach simulator → New
 run → Run coach**. Enter a seed and lock cap before New run. Step plays exactly

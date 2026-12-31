@@ -121,7 +121,9 @@ test('An off-route lock starts a new decision, including after playing with advi
     assert.equal(play('L').advice, null);
     g.click('#coach-toggle');
     assert.deepEqual(event(snap()), event(first));
-    g.click('#new');
+    // Use Undo to compare the identical preview after this off-route lock.
+    g.click('#undo');
+    assert.deepEqual(snap(), first);
     g.click('#coach-toggle');
     assert.equal(play('R', 'HD').advice, null);
     assert(g.element('#play-advice').disabled);

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ZZTetris · Perfect Clear Lab</title>
+    <link rel="icon" href="assets/pieceSprite/z.png" />
+    <link rel="stylesheet" href="styles/st-lab.css" />
+    <link rel="stylesheet" href="styles/navigation.css" />
+    <link rel="stylesheet" href="styles/lst-lab.css" />
+  </head>
+  <body>
+    <nav class="app-nav" aria-label="Main navigation"></nav>
+    <header>
+      <h1>Perfect Clear Lab</h1>
+      <p>
+        Start empty. Clear four lines in ten pieces and leave no blocks. Initial
+        experimental coach.
+      </p>
+    </header>
+    <main>
+      <div class="lab-field-scroll">
+        <div class="lab-field">
+          <div class="queue">
+            <h2>HOLD</h2>
+            <canvas
+              id="h"
+              width="90"
+              height="70"
+              aria-label="Held piece"
+            ></canvas>
+            <p id="hold-state" class="lab-note">Unlimited swaps</p>
+            <dl class="scores">
+              <dt>Four-line PCs</dt>
+              <dd id="pcs">0</dd>
+              <dt>Cycle locks</dt>
+              <dd id="after">0</dd>
+              <dt>Cycle lines</dt>
+              <dd id="cycleLines">0</dd>
+            </dl>
+          </div>
+          <div class="lab-board-stack">
+            <div class="lab-board">
+              <canvas
+                id="b"
+                tabindex="0"
+                aria-describedby="status help controls"
+                width="200"
+                height="440"
+                aria-label="Ten-column practice board"
+              ></canvas>
+              <svg
+                id="lst-target"
+                viewBox="0 0 200 440"
+                aria-hidden="true"
+              ></svg>
+            </div>
+            <div class="lab-session-counters">
+              <div class="lab-session-counter">
+                <span class="lab-counter-label">Pieces locked</span>
+                <strong id="pieces" class="lab-counter-value">0</strong>
+              </div>
+              <div class="lab-session-counter">
+                <span class="lab-counter-label">Lines cleared</span>
+                <strong id="lines" class="lab-counter-value">0</strong>
+              </div>
+            </div>
+          </div>
+          <div class="queue">
+            <h2>NEXT</h2>
+            <canvas
+              id="n"
+              width="90"
+              height="370"
+              aria-label="Next pieces"
+            ></canvas>
+          </div>
+        </div>
+      </div>
+      <section class="lab-advice" aria-label="four-line PC coach">
+        <div class="lab-buttons">
+          <button
+            type="button"
+            id="play-advice"
+            aria-describedby="status"
+            disabled
+          >
+            Play suggested move
+          </button>
+          <button type="button" id="coach-toggle" aria-pressed="true">
+            Advice ON
+          </button>
+        </div>
+        <div id="status" role="status" aria-live="polite" aria-atomic="true">
+          <strong id="move">Checking the opening…</strong>
+          <span id="reason"></span>
+          <span id="path"></span>
+        </div>
+      </section>
+      <section class="lab-controls" aria-label="Practice controls">
+        <div class="lab-buttons manual" role="group" aria-label="Manual moves">
+          <button type="button" data-action="L" aria-label="Move left">
+            ←
+          </button>
+          <button type="button" data-action="R" aria-label="Move right">
+            →
+          </button>
+          <button type="button" data-action="SD">Down</button>
+          <button type="button" data-action="HOLD">Hold</button>
+          <button
+            type="button"
+            data-action="CCW"
+            aria-label="Rotate counterclockwise"
+          >
+            ↶
+          </button>
+          <button type="button" data-action="CW" aria-label="Rotate clockwise">
+            ↷
+          </button>
+          <button
+            type="button"
+            data-action="R180"
+            aria-label="Rotate 180 degrees"
+          >
+            180°
+          </button>
+          <button type="button" data-action="HD">Hard drop</button>
+        </div>
+        <div
+          class="lab-buttons session"
+          role="group"
+          aria-label="Practice session"
+        >
+          <button type="button" id="undo" disabled>Undo</button>
+          <button type="button" id="new">Restart</button>
+          <button type="button" id="random">New game</button>
+          <button type="button" id="simulate">
+            Run / pause coach (7-PC cap)
+          </button>
+        </div>
+      </section>
+      <p id="progress" class="lab-note"></p>
+      <p id="mode" class="lab-note"></p>
+      <details>
+        <summary>How to practise four-line PCs</summary>
+        <p id="help">
+          Only actual empty boards after exactly four total cleared rows and ten
+          locks count. Singles, doubles, triples and quads are allowed within
+          the cycle. Hold and the real bag stream continue across PCs. Two-line
+          PCs and recovery coaches are not part of this spike.
+        </p>
+        <p>
+          Gold is a native checked landing. Visible continuations are replayed
+          with native movement. The bounded search may miss a solution. No
+          advice is not proof of impossibility. Manual play and Undo remain
+          available. Restart keeps the first seven pieces and reshuffles later
+          bags. Use New game or the Restart key for a fresh opening.
+        </p>
+        <p id="controls"></p>
+      </details>
+    </main>
+    <script src="st-rules.js"></script>
+    <script src="st-binding.js"></script>
+    <script src="training-settings.js"></script>
+    <script src="lab-player.js"></script>
+    <script src="pc-coach.js"></script>
+    <script src="pc-practice.js"></script>
+    <script src="pc-lab.js"></script>
+    <script src="navigation.js"></script>
+  </body>
+</html>

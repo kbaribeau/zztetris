@@ -725,10 +725,6 @@
           partner &&
           facts.structure?.center.patternSupport === 'reference-supported'
         ) {
-          const key = (cells) =>
-            JSON.stringify(
-              cells.slice().sort(([ax, ay], [bx, by]) => ax - bx || ay - by),
-            );
           // A checked S/L completion can follow a real TSD. Translate the original
           // S's exact supported targets, never infer a different later pair or trust
           // a copied completed-in-prefix label after its L step has been removed.
@@ -751,14 +747,7 @@
               if (first.event.type !== 'S') break;
               const rows = next.event.clearedRows || [];
               alternatives = alternatives
-                .map((cells) =>
-                  cells.map(([x, y]) => [
-                    x,
-                    rows.includes(y)
-                      ? -1
-                      : y + rows.filter((r) => r > y).length,
-                  ]),
-                )
+                .map((cells) => afterPlacementClear(cells, rows))
                 .filter((cells) => cells.every(([, y]) => y >= 0));
               continue;
             }
@@ -767,7 +756,8 @@
                 center(next) &&
                 next.event.type === partner &&
                 alternatives.some(
-                  (cells) => key(cells) === key(next.event.cells),
+                  (cells) =>
+                    centerCellsKey(cells) === centerCellsKey(next.event.cells),
                 )
               )
                 pair = {
@@ -886,48 +876,9 @@
       if (input.bag) s.bag = clone(input.bag);
       return s;
     }
-    // Opening-only cavity query; independent reference tests bind both assessment
-    // modes to the same top-connected sealed-air set.
-    function cavityAssessment(board) {
-      const air = new Uint8Array(400),
-        todo = new Uint16Array(400);
-      let tail = 0;
-      for (let x = 0; x < 10; x++)
-        if (board[0][x] === '.') {
-          air[x] = 1;
-          todo[tail++] = x;
-        }
-      // Enqueue each reachable cell once. This is the same top-connected air
-      // flood, not tetromino access; marking on enqueue avoids duplicate work.
-      for (let i = 0; i < tail; i++) {
-        const key = todo[i],
-          x = key % 10,
-          y = Math.floor(key / 10);
-        if (x > 0 && !air[key - 1] && board[y][x - 1] === '.') {
-          air[key - 1] = 1;
-          todo[tail++] = key - 1;
-        }
-        if (x < 9 && !air[key + 1] && board[y][x + 1] === '.') {
-          air[key + 1] = 1;
-          todo[tail++] = key + 1;
-        }
-        if (y > 0 && !air[key - 10] && board[y - 1][x] === '.') {
-          air[key - 10] = 1;
-          todo[tail++] = key - 10;
-        }
-        if (y < 39 && !air[key + 10] && board[y + 1][x] === '.') {
-          air[key + 10] = 1;
-          todo[tail++] = key + 10;
-        }
-      }
-      const sealedCells = [];
-      for (let x = 0; x < 10; x++)
-        for (let y = 0; y < 40; y++)
-          if (board[y][x] === '.' && !air[y * 10 + x]) sealedCells.push([x, y]);
-      return { sealedCells };
-    }
     function assess(board, { cavitiesOnly = false } = {}) {
-      if (cavitiesOnly) return cavityAssessment(board);
+      if (cavitiesOnly)
+        return { sealedCells: S.cavityFacts(board).sealedCells };
       const heights = Array.from({ length: 10 }, (_, x) => {
         const y = board.findIndex((r) => r[x] !== '.');
         return y < 0 ? 0 : 40 - y;
@@ -1077,34 +1028,13 @@
         ],
       };
     }
-    // Full assessment depends only on the raw board and the fixed full mode. Phase,
-    // supply and mutable candidate annotations are added later and are not cached.
-    // A reader belongs to one planCore invocation, including a separate reader for
-    // nested plans. Never expose its pristine bases to callers or keep it globally.
-    function createAssessmentReader(read = assess) {
-      const cache = new Map();
-      const copy = (value) => {
-        if (Array.isArray(value)) return value.map(copy);
-        if (value && typeof value === 'object') {
-          const out = {};
-          for (const key of Object.keys(value)) out[key] = copy(value[key]);
-          return out;
-        }
-        return value;
-      };
-      return (board) => {
-        const key = 'full:' + board.join('');
-        let base = cache.get(key);
-        if (base === undefined) {
-          base = read(board);
-          if (cache.size >= 256) cache.delete(cache.keys().next().value);
-        } else cache.delete(key);
-        cache.set(key, base);
-        // Preserve numeric identity (including -0); JSON cloning would change it.
-        return copy(base);
-      };
-    }
     const cavityRepairDebt = S.cavityRepairDebt;
+    function afterPlacementClear(cells, rows) {
+      return cells.map(([x, y]) => [
+        x,
+        rows.includes(y) ? -1 : y + rows.filter((r) => r > y).length,
+      ]);
+    }
     const centerCellsKey = (cells) =>
       JSON.stringify(
         cells.slice().sort(([ax, ay], [bx, by]) => ax - bx || ay - by),
@@ -1148,41 +1078,6 @@
         ? { pieceId: piece.id, piece: 'S', cells: clone(event.cells) }
         : null;
     }
-    function hangingSGoalKeys(path) {
-      let rows = Array.from({ length: 40 }, (_, y) => y);
-      const keys = [];
-      for (const p of path) {
-        const g = p.structuralEvidence?.hangingSAccommodation;
-        if (
-          g?.piece === 'S' &&
-          Number.isInteger(g.pieceId) &&
-          g.pieceId > 0 &&
-          Array.isArray(g.cells) &&
-          g.cells.length === 4 &&
-          g.cells.every(
-            (c) =>
-              Array.isArray(c) &&
-              c.length === 2 &&
-              Number.isInteger(c[0]) &&
-              c[0] >= 0 &&
-              c[0] < 4 &&
-              Number.isInteger(c[1]) &&
-              rows[c[1]] != null,
-          )
-        )
-          keys.push(
-            g.pieceId +
-              ':' +
-              centerCellsKey(g.cells.map(([x, y]) => [x, rows[y]])),
-          );
-        const cleared = p.event.clearedRows || [];
-        rows = [
-          ...Array(cleared.length).fill(null),
-          ...rows.filter((_, y) => !cleared.includes(y)),
-        ];
-      }
-      return keys;
-    }
     // A vertical I fills the open floor between three pairs of side cells.
     // Check the actual rows, including the left wall.
     function leftWellColumn(board, event) {
@@ -1208,41 +1103,6 @@
       return x;
     }
 
-    function leftRepairKeys(path) {
-      let rows = Array.from({ length: 40 }, (_, y) => y);
-      const keys = [];
-      for (const p of path) {
-        const g = p.structuralEvidence?.leftRepair;
-        if (
-          g?.piece === 'J' &&
-          Number.isInteger(g.pieceId) &&
-          g.pieceId > 0 &&
-          Array.isArray(g.cells) &&
-          g.cells.length === 4 &&
-          g.cells.every(
-            (c) =>
-              Array.isArray(c) &&
-              c.length === 2 &&
-              Number.isInteger(c[0]) &&
-              c[0] >= 0 &&
-              c[0] < 4 &&
-              Number.isInteger(c[1]) &&
-              rows[c[1]] != null,
-          )
-        )
-          keys.push(
-            g.pieceId +
-              ':' +
-              centerCellsKey(g.cells.map(([x, y]) => [x, rows[y]])),
-          );
-        const cleared = p.event.clearedRows || [];
-        rows = [
-          ...Array(cleared.length).fill(null),
-          ...rows.filter((_, y) => !cleared.includes(y)),
-        ];
-      }
-      return keys;
-    }
     // Serialized goal labels are not certificates. Rebuild the actual identity
     // and landing at every retention boundary, including partial HOLD execution.
     function refreshLeftRepairs(raw, path, options) {
@@ -1333,68 +1193,74 @@
       }));
       return { debt, completed };
     }
-    // Normalize completion identity through the exact clear map, not total lines.
-    // New rows entering the top have no root-cell identity and cannot substitute
-    // for an older reservation merely because their coordinates happen to match.
-    function centerGoalKeys(path) {
-      let rows = Array.from({ length: 40 }, (_, y) => y);
-      const keys = [];
-      for (const p of path) {
-        for (const goal of p.structuralEvidence?.centerReservation?.completed ||
-          []) {
-          if (
-            goal.cells.every(
-              ([, y]) => rows[y] !== null && rows[y] !== undefined,
-            )
+    // Compare goals in the root board's coordinates. A new top row has no
+    // root identity. Test each placement before applying its own clears.
+    const rootRows = Object.freeze(Array.from({ length: 40 }, (_, y) => y));
+    function routeGoals(path) {
+      let rows = rootRows;
+      const left = [],
+        hanging = [],
+        center = new Set(),
+        stages = new Set();
+      const rooted = ([, y]) => rows[y] != null;
+      const key = (cells) =>
+        centerCellsKey(cells.map(([x, y]) => [x, rows[y]]));
+      // Preserve each observed Left job, including its exact piece identity.
+      function addLeft(list, target, type) {
+        if (
+          target?.piece === type &&
+          Number.isInteger(target.pieceId) &&
+          target.pieceId > 0 &&
+          Array.isArray(target.cells) &&
+          target.cells.length === 4 &&
+          target.cells.every(
+            (c) =>
+              Array.isArray(c) &&
+              c.length === 2 &&
+              Number.isInteger(c[0]) &&
+              c[0] >= 0 &&
+              c[0] < 4 &&
+              Number.isInteger(c[1]) &&
+              rooted(c),
           )
-            keys.push(
-              goal.piece +
-                ':' +
-                centerCellsKey(goal.cells.map(([x, y]) => [x, rows[y]])),
-            );
-        }
-        const cleared = p.event.clearedRows || [];
-        rows = [
-          ...Array(cleared.length).fill(null),
-          ...rows.filter((_, y) => !cleared.includes(y)),
-        ];
+        )
+          list.push(target.pieceId + ':' + key(target.cells));
       }
-      return [...new Set(keys)];
-    }
-    // A finite preparation is the executed placement, not a promise that its
-    // hypothetical partner arrives. Normalize identities through actual clears.
-    function centerStageKeys(path) {
-      let rows = Array.from({ length: 40 }, (_, y) => y);
-      const keys = [];
-      for (const p of path) {
-        const t = p.structuralEvidence,
+      for (const { event, structuralEvidence: t } of path) {
+        addLeft(left, t?.leftRepair, 'J');
+        addLeft(hanging, t?.hangingSAccommodation, 'S');
+        for (const goal of t?.centerReservation?.completed || [])
+          if (goal.cells.every(rooted))
+            center.add(goal.piece + ':' + key(goal.cells));
+        // A stage is the executed preparation with its specific partner target.
+        // It does not assert that the partner arrives or completes the job.
+        const partner = t?.pairProgress?.completion,
           c = t?.structure?.center;
         if (
           t?.pairProgress?.step === 1 &&
-          Array.isArray(t.pairProgress.completion?.cells) &&
+          Array.isArray(partner?.cells) &&
           c &&
           reusableCenter(c) &&
-          p.event.cells.every(([, y]) => rows[y] != null)
-        ) {
-          const partner = t.pairProgress.completion;
-          if (partner.cells.every(([, y]) => rows[y] != null))
-            keys.push(
-              p.event.type +
-                ':' +
-                centerCellsKey(p.event.cells.map(([x, y]) => [x, rows[y]])) +
-                ':' +
-                partner.piece +
-                ':' +
-                centerCellsKey(partner.cells.map(([x, y]) => [x, rows[y]])),
-            );
-        }
-        const cleared = p.event.clearedRows || [];
-        rows = [
-          ...Array(cleared.length).fill(null),
-          ...rows.filter((_, y) => !cleared.includes(y)),
-        ];
+          event.cells.every(rooted) &&
+          partner.cells.every(rooted)
+        )
+          stages.add(
+            event.type +
+              ':' +
+              key(event.cells) +
+              ':' +
+              partner.piece +
+              ':' +
+              key(partner.cells),
+          );
+        const cleared = event.clearedRows;
+        if (cleared?.length)
+          rows = [
+            ...Array(cleared.length).fill(null),
+            ...rows.filter((_, y) => !cleared.includes(y)),
+          ];
       }
-      return [...new Set(keys)];
+      return { left, hanging, center, stages };
     }
     function certifiedCavities(n) {
       // Replanning begins after every lock. Do not issue a first placement with
@@ -1686,53 +1552,55 @@
       };
     }
     function cycleResources(path) {
-      const events = path.map((p) => p.event),
-        tsds = events.filter(
-          (e) => e.type === 'T' && e.spin === 'full' && e.lines === 2,
-        ).length;
-      const quads = events.filter(
-        (e) => e.type === 'I' && e.lines === 4,
-      ).length;
-      const pocket = path.filter(
-        (p) =>
-          p.event.type === 'I' &&
-          !p.event.lines &&
-          p.structuralEvidence?.allocation === 'quad-preparation',
-      ).length;
-      let outstandingPocket = 0;
-      for (const p of path) {
-        if (
-          p.event.type === 'I' &&
-          !p.event.lines &&
-          p.structuralEvidence?.allocation === 'quad-preparation'
-        )
-          outstandingPocket++;
-        if (p.event.type === 'I' && p.event.lines === 4)
+      return resourceTotals(path, routeGoals(path));
+    }
+    function resourceTotals(path, goals) {
+      let lines = 0,
+        tsds = 0,
+        quads = 0,
+        pocket = 0,
+        outstandingPocket = 0,
+        leftFoundations = 0,
+        tFillers = 0,
+        iFillers = 0;
+      for (const { event: e, structuralEvidence: t } of path) {
+        lines += e.lines;
+        if (t?.leftFoundation?.completed) leftFoundations++;
+        if (e.type === 'T') {
+          if (e.spin === 'full' && e.lines === 2) tsds++;
+          if (!e.lines) tFillers++;
+        }
+        if (e.type === 'I' && e.lines === 4) {
+          quads++;
           outstandingPocket = Math.max(0, outstandingPocket - 1);
+        }
+        if (e.type === 'I' && !e.lines) {
+          if (t?.allocation === 'quad-preparation') {
+            pocket++;
+            outstandingPocket++;
+          }
+          if (e.cells.some(([x]) => x < 7)) iFillers++;
+        }
       }
       return {
-        leftRepairs: leftRepairKeys(path).length,
-        leftFoundations: path.filter(
-          (p) => p.structuralEvidence?.leftFoundation?.completed,
-        ).length,
-        centerPreparations: centerStageKeys(path).length,
-        centerCompletions: centerGoalKeys(path).length,
+        leftRepairs: goals.left.length,
+        leftFoundations,
+        centerPreparations: goals.stages.size,
+        centerCompletions: goals.center.size,
         locks: path.length,
-        lines: events.reduce((n, e) => n + e.lines, 0),
-        materialDelta:
-          4 * path.length - 10 * events.reduce((n, e) => n + e.lines, 0),
+        lines,
+        materialDelta: 4 * path.length - 10 * lines,
         tsds,
         quads,
         pocket,
         outstandingPocket,
-        tFillers: events.filter((e) => e.type === 'T' && !e.lines).length,
-        iFillers: events.filter(
-          (e) => e.type === 'I' && !e.lines && e.cells.some(([x]) => x < 7),
-        ).length,
+        tFillers,
+        iFillers,
       };
     }
     function resourceGoal(path) {
-      const r = cycleResources(path);
+      const goals = routeGoals(path),
+        r = resourceTotals(path, goals);
       return (
         r.tsds +
           r.quads +
@@ -1742,75 +1610,66 @@
           r.leftFoundations +
           r.leftRepairs >
           0 ||
-        hangingSGoalKeys(path).length > 0 ||
+        goals.hanging.length > 0 ||
         path.some((p) => p.structuralEvidence?.coveredRepair?.required)
       );
     }
-    // Compare only the resources protected by the outstanding goal. Incidental I
-    // use on a T-only route is not an I reservation. Trailing post-goal filler must
-    // not make an otherwise equivalent proof appear longer or more wasteful.
+    // Compare the first satisfying prefixes. Incidental I use on a T-only
+    // route is not an I reservation. Ignore filler after the protected goals.
     function resourceGoalPrefix(path, goal) {
-      const centerGoals = centerGoalKeys(goal),
-        primary = cycleResources(goal),
+      const wanted = routeGoals(goal),
+        required = resourceTotals(goal, wanted),
+        centerGoals = [...wanted.center],
         stageGoals =
-          primary.tsds +
-          primary.quads +
-          primary.pocket +
-          primary.centerCompletions
+          required.tsds +
+          required.quads +
+          required.pocket +
+          required.centerCompletions
             ? []
-            : centerStageKeys(goal),
-        hasCenter = (prefix) =>
-          centerGoals.every((key) => centerGoalKeys(prefix).includes(key)) &&
-          stageGoals.every((key) => centerStageKeys(prefix).includes(key));
-      const leftGoals = leftRepairKeys(goal),
-        hangingGoals = hangingSGoalKeys(goal),
+            : [...wanted.stages],
         repairRequired = goal.some(
           (p) => p.structuralEvidence?.coveredRepair?.required,
-        ),
-        hasRepair = (prefix) => {
+        );
+      function firstPrefix(route, limit) {
+        for (let length = 1; length <= route.length; length++) {
+          const prefix = route.slice(0, length),
+            keys = routeGoals(prefix),
+            r = resourceTotals(prefix, keys);
           if (
-            !leftGoals.every((key) => leftRepairKeys(prefix).includes(key)) ||
-            !hangingGoals.every((key) => hangingSGoalKeys(prefix).includes(key))
+            r.tsds < required.tsds ||
+            r.quads < required.quads ||
+            r.outstandingPocket + Math.max(0, r.quads - required.quads) <
+              required.outstandingPocket ||
+            (limit?.tsds && r.tFillers > limit.tFillers) ||
+            (limit &&
+              limit.quads + limit.outstandingPocket &&
+              r.iFillers > limit.iFillers)
           )
-            return false;
-          if (!repairRequired) return true;
-          const end = prefix.at(-1)?.structuralEvidence?.coveredRepair;
-          return Boolean(
-            prefix.some((p) => p.structuralEvidence?.coveredRepair?.required) &&
-            end &&
-            (!end.outstanding.length || end.stage),
-          );
-        };
-      const required = cycleResources(goal),
-        fulfils = (a) =>
-          a.tsds >= required.tsds &&
-          a.quads >= required.quads &&
-          a.outstandingPocket + Math.max(0, a.quads - required.quads) >=
-            required.outstandingPocket;
-      let b = required;
-      for (let length = 1; length <= goal.length; length++) {
-        const prefix = cycleResources(goal.slice(0, length));
-        if (
-          fulfils(prefix) &&
-          hasCenter(goal.slice(0, length)) &&
-          hasRepair(goal.slice(0, length))
-        ) {
-          b = prefix;
-          break;
+            continue;
+          if (
+            !wanted.left.every((key) => keys.left.includes(key)) ||
+            !wanted.hanging.every((key) => keys.hanging.includes(key)) ||
+            !centerGoals.every((key) => keys.center.has(key)) ||
+            !stageGoals.every((key) => keys.stages.has(key))
+          )
+            continue;
+          if (repairRequired) {
+            const end = prefix.at(-1).structuralEvidence?.coveredRepair;
+            if (
+              !prefix.some(
+                (p) => p.structuralEvidence?.coveredRepair?.required,
+              ) ||
+              !end ||
+              (end.outstanding.length && !end.stage)
+            )
+              continue;
+          }
+          return r;
         }
+        return null;
       }
-      for (let length = 1; length <= path.length; length++) {
-        const a = cycleResources(path.slice(0, length));
-        if (
-          fulfils(a) &&
-          hasCenter(path.slice(0, length)) &&
-          hasRepair(path.slice(0, length)) &&
-          (!b.tsds || a.tFillers <= b.tFillers) &&
-          (!(b.quads + b.outstandingPocket) || a.iFillers <= b.iFillers)
-        )
-          return length;
-      }
-      return null;
+      const limit = firstPrefix(goal) || required;
+      return firstPrefix(path, limit)?.locks ?? null;
     }
     // A saved executable score has a timing promise as well as a count. Compare
     // each required TSD/quad separately: a later mixed Center/Pocket goal must not
@@ -4476,7 +4335,7 @@
               t.state.hold === 'T' &&
               t.state.active?.type === 'J' &&
               sound(t) &&
-              centerGoalKeys(t.path).length === 1,
+              routeGoals(t.path).center.size === 1,
           );
           if (pairs.length !== 1) continue;
           layer[i] = pairs[0];
@@ -5042,7 +4901,7 @@
         rootResource = resourceRoot(s, options);
       options = { ...options, resource: rootResource };
       s = M.position(rootResource);
-      const readAssessment = createAssessmentReader(),
+      const readAssessment = assess,
         initial = readAssessment(s.board);
       initial.state = s;
       initial.notches = H.resolve(s, options.patternHistory);
@@ -7022,7 +6881,7 @@
               if (depth === horizon) {
                 if (
                   cycleResources(n.path).centerCompletions !== 1 ||
-                  leftRepairKeys(n.path).length ||
+                  routeGoals(n.path).left.length ||
                   n.assessment.maxHeight > saved.assessment.maxHeight ||
                   n.assessment.sealed > saved.assessment.sealed ||
                   n.rank
@@ -7344,7 +7203,7 @@
             !s.hold ||
             left.state.active?.type !== 'I' ||
             left.coveredRepairDebt.length ||
-            leftRepairKeys(left.path).length ||
+            routeGoals(left.path).left.length ||
             !left.path.every(
               ({ event }) => !event.lines && event.cells.every(([x]) => x < 4),
             )
@@ -7379,7 +7238,7 @@
                     !event.lines && event.cells.every(([x]) => x >= 4 && x < 7),
                 ) &&
                 S.CENTER_PAIRS[n.path[0].event.type] === n.path[1].event.type &&
-                centerGoalKeys(n.path).length === 1 &&
+                routeGoals(n.path).center.size === 1 &&
                 compareConstruction(n, left) < 0,
             )
             .sort(compareConstruction)[0];
@@ -8061,43 +7920,30 @@
 
       const currentLTargets = (summary.center?.pending || [])
         .filter((p) => p.family === 'SL' && p.rootId !== null)
-        .map((p) => ({
-          rootId: p.rootId,
-          alternatives: clone(p.alternatives),
-        }));
-      const currentLClosureLocks = (n) => {
-        let targets = clone(currentLTargets),
-          closed = [];
-        for (const [index, step] of n.path.entries()) {
-          const e = step.event,
-            rows = e.clearedRows || [];
-          targets = targets
-            .filter((p) => {
-              if (
-                e.type === 'L' &&
-                p.alternatives.some(
-                  (c) => centerCellsKey(c.cells) === centerCellsKey(e.cells),
-                )
-              ) {
-                closed.push(index + 1);
-                return false;
-              }
-              return true;
-            })
-            .map((p) => ({
-              ...p,
-              alternatives: p.alternatives.map((c) => ({
-                ...c,
-                cells: c.cells.map(([x, y]) => [
-                  x,
-                  rows.includes(y) ? -1 : y + rows.filter((v) => v > y).length,
-                ]),
-              })),
-            }));
+        .map((p) => p.alternatives.map((c) => c.cells));
+      const currentLClosureLocks = ({ path }) => {
+        // Share the original targets. A payment or clear replaces the affected lists.
+        let targets = currentLTargets;
+        const closed = [];
+        for (let i = 0; i < path.length && targets.length; i++) {
+          const { type, cells, clearedRows } = path[i].event;
+          if (type === 'L') {
+            const key = centerCellsKey(cells);
+            targets = targets.filter((group) => {
+              if (!group.some((c) => centerCellsKey(c) === key)) return true;
+              closed.push(i + 1);
+              return false;
+            });
+          }
+          if (clearedRows?.length)
+            targets = targets.map((group) =>
+              group.map((c) => afterPlacementClear(c, clearedRows)),
+            );
         }
         return closed;
       };
       const pendingLOrder = (a, b) => {
+        if (!currentLTargets.length) return compareConstruction(a, b);
         const x = currentLClosureLocks(a),
           y = currentLClosureLocks(b);
         if (x.length !== y.length) return y.length - x.length;
@@ -8560,15 +8406,17 @@
             }
             const beforeUnknown = screening.unfinished;
             if (certifyContinuation(n)) {
-              if (n.resourceRepair?.waitingStage)
+              if (n.resourceRepair?.waitingStage) {
+                const locks = currentLClosureLocks(n);
                 n.pendingLSelection = {
                   scope: 'same-horizon-searched-candidates',
                   horizon: n.path.length,
-                  currentPendingClosures: currentLClosureLocks(n).length,
-                  currentPendingClosureLocks: currentLClosureLocks(n),
+                  currentPendingClosures: locks.length,
+                  currentPendingClosureLocks: locks,
                   higherRankedUnresolved: unknownHigher,
                   globallyOptimal: false,
                 };
+              }
               return preserveExtraZ(n, ordered, {
                 protect: (incumbent) => {
                   remember(incumbent);
@@ -13882,497 +13730,6 @@
         telemetry.selected = true;
         return finish(candidateAdvice);
       }
-      // Compare a genuinely executable S/L allocation only after the unchanged
-      // filler incumbent has passed the final boundary. This is not a beam bonus,
-      // a new ordinary admission rule, or permission to postpone an existing goal.
-      const literalResource = resourceRoot(raw, options),
-        visibleLIds = new Set(
-          [
-            literalResource.active,
-            literalResource.hold,
-            ...literalResource.queue,
-          ]
-            .filter(
-              (p) => p?.type === 'L' && Number.isInteger(p.id) && p.id > 0,
-            )
-            .map((p) => p.id),
-        );
-      if (
-        !options.disableSupportedSLPreference &&
-        resourceSupplied(raw, options) &&
-        resourceAvailable(raw, options) &&
-        options.openingPhase === false &&
-        options.allowHold !== false &&
-        !options.commitment &&
-        !options.constructionPrevious &&
-        !commitment &&
-        !cleanupCommitment &&
-        !resourceGoal(best.path) &&
-        [literal.active?.type, literal.hold].includes('S') &&
-        visibleLIds.size &&
-        options[supportedSLAdmission]
-      ) {
-        const prefix = (n) =>
-          n.path.map((p) => ({
-            witness: p.witness.slice(),
-            event: clone(p.event),
-            resultContext: context(p.state),
-          }));
-        const startNodes = base.metrics.nodes,
-          preference = {
-            comparisons: [],
-            reason: 'no-admissible-paid-pair',
-            attempted: true,
-            selected: false,
-            checked: 0,
-            proofs: 0,
-            unfinishedProofs: 0,
-            nodes: 0,
-            retainedDepths: completedSLLayers
-              .map((layer) => layer[0]?.path.length)
-              .filter(Number.isInteger),
-            repairProofLocks: 0,
-            resourceAvailability: summary.availability,
-            incumbentPrefix: prefix(best),
-            scope:
-              'late actual visible S/L payment versus certified equal-lock/equal-public-draw incumbent; strict Left or actual-score gain; exact incumbent on tie/unknown',
-          };
-        const incumbent = options[supportedSLAdmission](
-          describeNode(cloneNode(best)),
-        );
-        base.metrics.nodes = incumbent.metrics?.nodes ?? base.metrics.nodes;
-        if (!incumbent.target) return incumbent;
-        best.continuationChecked = true;
-        const admission = (a) => ({
-          continuation: clone(a.continuation),
-          evidence: clone(a.evidence),
-          assessment: clone(a.assessment),
-        });
-        preference.incumbentAdmission = admission(incumbent);
-        const finish = (result) => {
-          preference.nodes = base.metrics.nodes - startNodes;
-          result.metrics = {
-            ...result.metrics,
-            nodes: base.metrics.nodes,
-            elapsedMs: Date.now() - started,
-            supportedSLPreference: preference,
-          };
-          return result;
-        };
-        const policyCache = new Map(),
-          flags = (before) => {
-            const key = JSON.stringify(observe(before));
-            if (!policyCache.has(key))
-              policyCache.set(key, policyWitnesses(before));
-            return policyCache.get(key);
-          };
-        // Restrict this newly preferred finite path, never the ordinary fallback.
-        // Otherwise a Center pair could hide an unrelated unsupported Right filler.
-        const acceptStep = (before, p, notches) => {
-          if (
-            !S.canonicalClear(p.event) ||
-            p.event.topOut ||
-            !ordinaryRightEligible(p.event) ||
-            !ordinaryCenterEligible(before, p, notches)
-          )
-            return false;
-          const transition = S.transition(
-            before,
-            { ...p, ...flags(before) },
-            undefined,
-            { notches },
-          );
-          if (
-            transition.cycleViolations.length ||
-            readAssessment(p.state.board).maxHeight >= 20
-          )
-            return false;
-          if (!p.event.lines && p.event.cells.some(([x]) => x >= 7))
-            return (
-              (p.event.type === 'I' &&
-                transition.allocation === 'quad-preparation') ||
-              (p.event.type === 'Z' &&
-                transition.allocation === 'right-cap-preparation')
-            );
-          return true;
-        };
-        const placed = (resource, witness) => {
-          let active = resource.active,
-            hold = resource.hold,
-            queue = resource.queue.slice();
-          for (const action of witness)
-            if (action === 'HOLD') {
-              if (hold) {
-                const prior = active;
-                active = hold;
-                hold = prior;
-              } else {
-                hold = active;
-                active = queue.shift() ?? null;
-              }
-            }
-          return active;
-        };
-        const cellKey = (cells) =>
-          JSON.stringify(
-            cells.slice().sort(([x, y], [u, v]) => x - u || y - v),
-          );
-        const pairFacts = (path) => {
-          if (
-            !path.length ||
-            path[0].event.type !== 'S' ||
-            path[0].event.lines ||
-            !path[0].event.cells.every(([x]) => x >= 4 && x <= 6)
-          )
-            return null;
-          let state = s,
-            resource = initial.resources,
-            notches = initial.notches,
-            reservation = null,
-            firstS = null,
-            paidL = null,
-            paymentLock = null;
-          for (const [i, p] of path.entries()) {
-            if (!acceptStep(state, p, notches)) return null;
-            const piece = placed(resource, p.witness);
-            if (!piece || piece.type !== p.event.type) return null;
-            const pending =
-              reservation &&
-              resource.pendingCenter.find(
-                (c) => c.rootId === reservation.rootId && c.family === 'SL',
-              );
-            const completion =
-              pending &&
-              p.event.type === 'L' &&
-              p.event.lines === 0 &&
-              pending.alternatives.some(
-                (c) =>
-                  c.piece === 'L' &&
-                  cellKey(c.cells) === cellKey(p.event.cells),
-              ) &&
-              S.geometry(state.board, { notches }).center.completions.some(
-                (c) =>
-                  c.piece === 'L' &&
-                  c.patternSupport === 'reference-supported' &&
-                  c.resultStatus === 'level' &&
-                  cellKey(c.cells) === cellKey(p.event.cells),
-              );
-            const next = M.step(state, p, resource);
-            if (next.violations.length) return null;
-            const phase = S.advanceNotches(state.board, p, notches);
-            if (!phase.valid) return null;
-            if (i === 0) {
-              reservation = next.pendingCenter.find(
-                (c) =>
-                  c.rootId === piece.id &&
-                  c.family === 'SL' &&
-                  !resource.pendingCenter.some(
-                    (old) => old.rootId === c.rootId,
-                  ),
-              );
-              if (
-                !reservation ||
-                !Number.isInteger(piece.id) ||
-                piece.id <= 0 ||
-                !supportedCenterPattern(
-                  S.geometry(p.state.board, { notches: phase.pattern }).center,
-                )
-              )
-                return null;
-              firstS = { id: piece.id, bag: piece.bag };
-            }
-            if (completion) {
-              if (!visibleLIds.has(piece.id)) return null;
-              paidL = { id: piece.id, bag: piece.bag };
-              paymentLock = i + 1;
-            }
-            resource = next;
-            state = p.state;
-            notches = phase.pattern;
-          }
-          return {
-            firstS,
-            paidL,
-            paymentLock,
-            reservation: reservation.rootId,
-            pending: resource.pendingCenter.some(
-              (c) => c.rootId === reservation.rootId,
-            ),
-            endpointSupported:
-              supportedCenterPattern(
-                S.geometry(state.board, { notches }).center,
-              ) &&
-              S.geometry(state.board, { notches }).center.status === 'level',
-          };
-        };
-        const alternatives = [];
-        for (const n of new Set(completedSLLayers.flat())) {
-          if (now() >= deadline || base.metrics.nodes >= limit) break;
-          if (
-            n.cycleDebt === 0 &&
-            n.notchValid &&
-            certifiedCavities(n) &&
-            n.assessment.maxHeight < 20 &&
-            n.assessment.regionalSupport &&
-            pairFacts(n.path)
-          )
-            alternatives.push(n);
-        }
-        // Prefer already paid candidates so speculative long repair cannot hide a
-        // directly comparable complete-layer pair. No weight changes ordinary search.
-        alternatives.sort(
-          (a, b) =>
-            Number(Boolean(pairFacts(b.path)?.paidL)) -
-              Number(Boolean(pairFacts(a.path)?.paidL)) ||
-            Math.abs(a.path.length - best.path.length) -
-              Math.abs(b.path.length - best.path.length) ||
-            compareConstruction(a, b),
-        );
-        preference.candidates = alternatives.length;
-        for (const n of alternatives) {
-          if (now() >= deadline || base.metrics.nodes >= limit) break;
-          // No caller flag can waive repair grammar. The optional callback only
-          // rejects steps which violate actual cap/cleanup or this finite Right role.
-          const proof = M.repair(n.state, n.resources, {
-            notches: n.notches,
-            depth: 4,
-            maxNodes: Math.max(0, limit - base.metrics.nodes),
-            deadline,
-            now,
-            acceptStep,
-          });
-          base.metrics.nodes += proof.visited;
-          preference.proofs++;
-          preference.lastProofStatus = proof.status;
-          preference.unfinishedProofs += Number(proof.valid === null);
-          if (proof.valid !== true) {
-            preference.reason =
-              proof.valid === null
-                ? 'optional-repair-unknown'
-                : 'optional-repair-rejected';
-            continue;
-          }
-          const repair = proof.path || [];
-          if (n.path.length + repair.length > 7) continue;
-          let completed = n;
-          for (const step of repair) {
-            if (
-              now() >= deadline ||
-              base.metrics.nodes + step.witness.length > limit
-            ) {
-              completed = null;
-              break;
-            }
-            base.metrics.nodes += step.witness.length;
-            const r = R.replay(completed.state, step.witness);
-            if (
-              !r.valid ||
-              r.events.length !== 1 ||
-              JSON.stringify(r.events[0]) !== JSON.stringify(step.event) ||
-              stateKey(r.state) !== stateKey(step.state)
-            ) {
-              completed = null;
-              break;
-            }
-            completed = nodeFor(
-              {
-                state: r.state,
-                event: r.events[0],
-                target: r.events[0].target,
-                witness: step.witness.slice(),
-                hold: step.witness.includes('HOLD'),
-                holdCount: holdCount(step),
-                ...flags(completed.state),
-              },
-              completed,
-              initial,
-              n.rootIndex,
-              readAssessment,
-            );
-            if (
-              completed.cycleDebt ||
-              !completed.notchValid ||
-              completed.assessment.maxHeight >= 20
-            ) {
-              completed = null;
-              break;
-            }
-          }
-          const paid = completed && pairFacts(completed.path);
-          if (
-            !paid?.paidL ||
-            paid.pending ||
-            !paid.endpointSupported ||
-            !certifiedCavities(completed) ||
-            !completed.assessment.regionalSupport
-          )
-            continue;
-          // A shorter paid pair needs an already searched exact-prefix descendant;
-          // never pad it or truncate the incumbent to manufacture equal horizons.
-          if (completed.path.length < best.path.length) {
-            const descendants = completedSLLayers
-              .flat()
-              .filter(
-                (v) =>
-                  v.path.length === best.path.length &&
-                  exactAllocationPrefix(v, completed),
-              );
-            completed = orderContinuations(descendants)[0] ?? null;
-            if (!completed) {
-              preference.reason = 'missing-paid-candidate-descendant';
-              preference.comparisons.push({
-                allowed: false,
-                reason: preference.reason,
-                candidateHorizon: paid.paymentLock,
-                referenceHorizon: best.path.length,
-              });
-              return finish(incumbent);
-            }
-          }
-          const facts = pairFacts(completed.path),
-            candidateDraw = publicDrawHorizon(literal, completed.path, summary);
-          if (!facts?.paidL || facts.pending || !facts.endpointSupported)
-            continue;
-          const referenceCandidates =
-            completed.path.length === best.path.length
-              ? [best]
-              : completedSLLayers
-                  .flat()
-                  .filter(
-                    (v) =>
-                      v.path.length === completed.path.length &&
-                      exactAllocationPrefix(v, best),
-                  );
-          // Do not filter away unproved safety/entry/resource facts before choosing
-          // the strongest compatible reference. Its unknown proof cannot authorize
-          // substitution of an easier, weaker opponent.
-          const compatible = referenceCandidates.filter((v) => {
-            const draw = publicDrawHorizon(literal, v.path, summary);
-            return (
-              candidateDraw &&
-              draw &&
-              candidateDraw.draws === draw.draws &&
-              JSON.stringify(candidateDraw.drawn) === JSON.stringify(draw.drawn)
-            );
-          });
-          if (!compatible.length) {
-            preference.reason = referenceCandidates.length
-              ? 'unequal-or-unknown-public-draw-horizon'
-              : 'missing-equal-horizon-reference';
-            preference.comparisons.push({
-              allowed: false,
-              reason: preference.reason,
-              candidateHorizon: completed.path.length,
-              referenceHorizon: best.path.length,
-              candidateDraw,
-              referenceDraws: referenceCandidates.map((v) =>
-                publicDrawHorizon(literal, v.path, summary),
-              ),
-            });
-            return finish(incumbent);
-          }
-          const reference = certifyStrongestAllocation(
-            compatible,
-            (reference) => {
-              preference.referencePrefix = prefix(reference);
-              preference.referenceSource =
-                reference === best
-                  ? 'exact-incumbent'
-                  : 'completed-layer-exact-prefix-descendant';
-              if (reference === best)
-                preference.referenceAdmission = admission(incumbent);
-              if (now() >= deadline || base.metrics.nodes >= limit) {
-                preference.reason = 'optional-comparison-budget';
-                return false;
-              }
-              // The exact incumbent already passed final admission. A descendant needs
-              // every ordinary certificate under the original residual request budget.
-              if (reference !== best) {
-                if (!reference.qualified) qualify([reference]);
-                if (
-                  !reference.qualified ||
-                  reference.assessment.right.entry?.status ===
-                    'unresolved-budget' ||
-                  reference.cycleDebt ||
-                  !reference.notchValid ||
-                  !certifiedCavities(reference) ||
-                  !certifyContinuation(reference)
-                ) {
-                  preference.reason = 'reference-certificate-unavailable';
-                  preference.comparisons.push({
-                    allowed: false,
-                    reason: preference.reason,
-                    candidateHorizon: completed.path.length,
-                    referenceHorizon: reference.path.length,
-                  });
-                  return false;
-                }
-                const admitted = options[supportedSLAdmission](
-                  describeNode(cloneNode(reference), false),
-                );
-                base.metrics.nodes =
-                  admitted.metrics?.nodes ?? base.metrics.nodes;
-                if (
-                  !admitted.target ||
-                  now() >= deadline ||
-                  base.metrics.nodes > limit
-                ) {
-                  preference.reason = 'reference-final-admission-unavailable';
-                  return false;
-                }
-                preference.referenceAdmission = admission(admitted);
-              }
-              return true;
-            },
-          );
-          if (!reference) return finish(incumbent);
-          if (!completed.qualified) qualify([completed]);
-          if (
-            !completed.qualified ||
-            completed.assessment.right.entry?.status === 'unresolved-budget' ||
-            !certifyContinuation(completed)
-          ) {
-            preference.reason = 'candidate-certificate-unavailable';
-            preference.comparisons.push({
-              allowed: false,
-              reason: preference.reason,
-              candidateHorizon: completed.path.length,
-              referenceHorizon: reference.path.length,
-            });
-            return finish(incumbent);
-          }
-          const comparison = supportedSLComparison(completed, reference, {
-            candidateDraw,
-            referenceDraw: publicDrawHorizon(literal, reference.path, summary),
-            original: best,
-            initialResources: initial.resources,
-          });
-          preference.comparisons.push(comparison);
-          preference.reason = comparison.reason;
-          preference.checked++;
-          if (!comparison.allowed) continue;
-          const candidate = options[supportedSLAdmission](
-            describeNode(cloneNode(completed), false),
-          );
-          base.metrics.nodes = candidate.metrics?.nodes ?? base.metrics.nodes;
-          if (
-            candidate.target &&
-            now() < deadline &&
-            base.metrics.nodes <= limit
-          ) {
-            preference.selected = true;
-            preference.comparison = comparison;
-            preference.repairProofLocks = repair.length;
-            preference.firstS = facts.firstS;
-            preference.paidL = facts.paidL;
-            preference.paymentLock = facts.paymentLock;
-            return finish(candidate);
-          }
-          preference.reason = 'candidate-final-admission-unavailable';
-          return finish(incumbent);
-        }
-        return finish(incumbent);
-      }
       return describeNode(best);
       function describeNode(best, retained = best === commitment) {
         const first = best.path[0],
@@ -15142,7 +14499,7 @@
       // Only compare the original admission if no earlier selector changed it.
       const paid =
         chosen === checked && wellProof ? keepPaidWell(checked) : chosen;
-      return handoffPreference(supportPreference(scoringPreference(paid)));
+      return handoffPreference(paid);
       function beforeNewWait(current) {
         const path = current?.continuation,
           stage = current?.evidence?.pendingLStage,
@@ -15471,287 +14828,6 @@
               : 'Opening handoff checked after observed allocation and quality completion. ') +
             fresh.reason,
         });
-      }
-      function scoringPreference(checked) {
-        // This separate finite goal is considered only AFTER the ordinary incumbent
-        // has passed final admission. Optional work cannot starve or revoke it.
-        if (
-          !checked?.target ||
-          options.openingPhase !== false ||
-          options.disableLeftScoringFoundation ||
-          options.disableConstruction ||
-          options.commitment ||
-          options.constructionPrevious ||
-          checked.evidence?.opening ||
-          checked.evidence?.construction ||
-          checked.evidence?.commitmentRetained ||
-          !resourceSupplied(raw, options)
-        )
-          return checked;
-        const goal = cycleResources(checked.continuation || []),
-          first = checked.continuation?.[0];
-        if (
-          goal.tsds ||
-          goal.quads ||
-          goal.centerPreparations ||
-          goal.centerCompletions ||
-          goal.leftFoundations ||
-          goal.leftRepairs ||
-          goal.outstandingPocket !== 1 ||
-          first?.event.type !== 'I' ||
-          first.structuralEvidence?.allocation !== 'quad-preparation' ||
-          !Y.scoringEligibility(raw, options)
-        )
-          return checked;
-        const scoringSignature = (r) =>
-          JSON.stringify([
-            signature(r),
-            resourceBinding(raw, options),
-            options.patternHistory,
-          ]);
-        const incumbent = clone(checked),
-          bound = scoringSignature(incumbent),
-          limit = options.maxNodes ?? 45000,
-          optionalStarted = now();
-        let used = checked.metrics?.nodes || 0;
-        const telemetry = {
-          attempted: true,
-          selected: false,
-          nodes: 0,
-          reason: 'not-certified',
-          scope:
-            'exact-visible-I-Left-Z-Right-TSD; prospective preparation only; existing cleanup and retained goals protected',
-          incumbentPrefix: clone(incumbent.continuation),
-          incumbentAdmission: {
-            evidence: clone(incumbent.evidence),
-            assessment: clone(incumbent.assessment),
-          },
-        };
-        const finish = (result) => {
-          telemetry.nodes = used - (checked.metrics?.nodes || 0);
-          return {
-            ...result,
-            metrics: {
-              ...result.metrics,
-              nodes: used,
-              elapsedMs:
-                (checked.metrics?.elapsedMs || 0) +
-                Math.max(0, now() - optionalStarted),
-              leftScoringFoundation: telemetry,
-            },
-          };
-        };
-        const fallback = () =>
-          scoringSignature(incumbent) === bound
-            ? finish(incumbent)
-            : {
-                ...checked,
-                target: null,
-                witness: [],
-                continuation: [],
-                status: 'invalid-input',
-                reason:
-                  'The public request changed during optional scoring verification.',
-                metrics: {
-                  ...checked.metrics,
-                  nodes: used,
-                  certifiedHorizon: 0,
-                },
-              };
-        if (now() >= deadline || used >= limit) {
-          telemetry.reason = 'shared-budget';
-          return fallback();
-        }
-        const found = Y.scoringSearch(observe(raw), {
-          ...options,
-          deadline,
-          now,
-          maxNodes: Math.max(0, limit - used),
-        });
-        used += found.visited;
-        telemetry.reason = found.reason;
-        if (!found.candidate || now() >= deadline || used >= limit)
-          return fallback();
-        found.candidate.obligationContext = Provider.exportActual(
-          resourceInput(raw, options),
-        );
-        const tracker = { nodes: 0 },
-          candidate = constructionAdvice(
-            observe(raw),
-            found.candidate,
-            deadline,
-            now,
-            Math.max(0, limit - used),
-            tracker,
-            options,
-          );
-        used += tracker.nodes;
-        if (!candidate || now() >= deadline || used >= limit) {
-          telemetry.reason = 'construction-not-certified';
-          return fallback();
-        }
-        const a = candidate.assessment,
-          b = checked.assessment;
-        if (
-          a.maxHeight > b.maxHeight ||
-          a.sealed > b.sealed ||
-          a.leftSealed > b.leftSealed
-        ) {
-          telemetry.reason = 'endpoint-quality-regression';
-          return fallback();
-        }
-        candidate.metrics = {
-          ...incumbent.metrics,
-          ...candidate.metrics,
-          nodes: used,
-          stageProofLocks: candidate.continuation.length,
-        };
-        const admitted = finalCheck(candidate);
-        used = admitted.metrics?.nodes ?? used;
-        if (!admitted.target || now() >= deadline || used > limit) {
-          telemetry.reason =
-            admitted.evidence?.resourceObligations?.reason ||
-            'final-admission-unavailable';
-          return fallback();
-        }
-        telemetry.selected = true;
-        telemetry.reason = 'actual-scoring-row-foundation';
-        telemetry.scoreLock = 3;
-        telemetry.foundationCells = clone(
-          candidate.continuation[0].structuralEvidence.scoringFoundation.cells,
-        );
-        return finish(admitted);
-      }
-      function supportPreference(checked) {
-        // Optional work starts only after the unchanged ordinary result is fully
-        // admitted. It cannot consume the incumbent's proof budget or revoke it.
-        if (
-          !checked?.target ||
-          options.openingPhase !== false ||
-          options.allowHold === false ||
-          options.disableLeftSupport ||
-          options.disableConstruction ||
-          options.commitment ||
-          options.constructionPrevious ||
-          checked.evidence?.opening ||
-          checked.evidence?.construction ||
-          checked.evidence?.commitmentRetained
-        )
-          return checked;
-        const goal = cycleResources(checked.continuation || []),
-          first = checked.continuation?.[0];
-        if (
-          goal.tsds ||
-          goal.quads ||
-          goal.centerPreparations ||
-          goal.centerCompletions ||
-          goal.leftFoundations ||
-          goal.leftRepairs ||
-          goal.outstandingPocket !== 1 ||
-          first?.event.type !== 'I' ||
-          first.structuralEvidence?.allocation !== 'quad-preparation' ||
-          !resourceSupplied(raw, options) ||
-          !resourceKnown(raw, options) ||
-          !Y.supportEligibility(raw)
-        )
-          return checked;
-        const incumbent = clone(checked),
-          bound = signature(incumbent),
-          limit = options.maxNodes ?? 45000,
-          optionalStarted = now();
-        let used = checked.metrics?.nodes || 0;
-        const telemetry = {
-          attempted: true,
-          selected: false,
-          nodes: 0,
-          scope:
-            'finite-open-Left-support-with-actual-visible-Right-I-replacement',
-          incumbentRightCells: clone(first.event.cells),
-          incumbentFirst: {
-            witness: first.witness.slice(),
-            event: clone(first.event),
-          },
-        };
-        const finish = (result) => {
-          telemetry.nodes = used - (checked.metrics?.nodes || 0);
-          return {
-            ...result,
-            metrics: {
-              ...result.metrics,
-              nodes: used,
-              elapsedMs:
-                (checked.metrics?.elapsedMs || 0) +
-                Math.max(0, now() - optionalStarted),
-              leftSupportPreference: telemetry,
-            },
-          };
-        };
-        const fallback = () =>
-          signature(incumbent) === bound
-            ? finish(incumbent)
-            : {
-                ...checked,
-                target: null,
-                witness: [],
-                continuation: [],
-                status: 'invalid-input',
-                reason:
-                  'The public request changed during optional support verification.',
-                metrics: {
-                  ...checked.metrics,
-                  nodes: used,
-                  certifiedHorizon: 0,
-                },
-              };
-        if (now() >= deadline || used >= limit) return fallback();
-        const found = Y.supportSearch(observe(raw), {
-          deadline,
-          now,
-          maxNodes: Math.max(0, limit - used),
-        });
-        used += found.visited;
-        if (!found.candidate || now() >= deadline || used >= limit)
-          return fallback();
-        found.candidate.obligationContext = Provider.exportActual(
-          resourceInput(raw, options),
-        );
-        const tracker = { nodes: 0 },
-          candidate = constructionAdvice(
-            observe(raw),
-            found.candidate,
-            deadline,
-            now,
-            Math.max(0, limit - used),
-            tracker,
-            options,
-          );
-        used += tracker.nodes;
-        const sameCells = (a, b) =>
-          a.length === b.length &&
-          a.every(([x, y]) => b.some(([u, v]) => x === u && y === v));
-        if (
-          !candidate ||
-          !sameCells(
-            candidate.continuation.at(-1).event.cells,
-            first.event.cells,
-          ) ||
-          now() >= deadline ||
-          used >= limit
-        )
-          return fallback();
-        candidate.metrics = {
-          ...incumbent.metrics,
-          ...candidate.metrics,
-          nodes: used,
-          stageProofLocks: candidate.continuation.length,
-        };
-        const admitted = finalCheck(candidate);
-        used = admitted.metrics?.nodes ?? used;
-        if (!admitted.target || now() >= deadline || used > limit)
-          return fallback();
-        telemetry.selected = true;
-        telemetry.locks = admitted.continuation.length;
-        return finish(admitted);
       }
       function finalCheck(
         result,
@@ -16598,7 +15674,7 @@
         };
         // Do not materialize speculative future draws. Each replay starts with the
         // real active/hold/preview and stops naturally at that public boundary.
-        const readAssessment = createAssessmentReader(),
+        const readAssessment = assess,
           initial = readAssessment(state.board);
         Object.assign(initial, {
           state,
@@ -18104,7 +17180,7 @@
         incumbent.evidence?.construction ||
         incumbent.evidence?.opening ||
         incumbent.evidence?.commitmentRetained ||
-        leftRepairKeys(incumbent.continuation || []).length
+        routeGoals(incumbent.continuation || []).left.length
       )
         return incumbent;
       const state = observe(raw),

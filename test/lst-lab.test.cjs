@@ -14,7 +14,7 @@ function driver(g) {
   return { snap, status, targets };
 }
 
-test('LST page offers a Hold step, actual swaps and repeatable shuffled or example deals', () =>
+test('LST page offers a Hold step, actual swaps, shuffled starts and fixed examples', () =>
   withPage(
     page,
     { storage: settings(), randomWords: [2856131948, 3204862437] },
@@ -95,7 +95,25 @@ test('LST page follows the actual spin actions after partial moves and restores 
     assert.deepEqual(snap(), saved);
     g.click('#new');
     assert.deepEqual(snap(), first);
+    g.tap('KeyR');
+    assert.deepEqual(snap(), first);
+    for (let i = 0; i < 33; i++) g.click('#play-advice');
+    assert.deepEqual(snap(), saved);
   }));
+
+test('Programmatic LST restart keeps a seeded tail even after a partial bag', () => {
+  const game = P.session(2856131948);
+  const play = () => {
+    for (let i = 0; i < 7; i++) assert(game.input('HD'));
+    return game.state;
+  };
+  game.input('HOLD');
+  game.restart();
+  const first = play();
+  assert.equal(first.active.type + first.queue.join(''), 'STOJLZI');
+  game.restart();
+  assert.deepEqual(play(), first);
+});
 
 test('Manual detour gets a real abstention. A later wasted T is a separate failure', () =>
   withPage(page, { storage: settings(), randomWords: [123] }, (g) => {
@@ -131,7 +149,7 @@ test('LST respects configured keys, advice toggle and held-key release across re
         stAdviceKey: 'KeyQ',
         config: JSON.stringify(DEFAULT_CONFIG.with(0, 'KeyB')),
       }),
-      randomWords: [0],
+      randomWords: [0, 1],
     },
     (g) => {
       const { snap, targets } = driver(g),
@@ -150,11 +168,13 @@ test('LST respects configured keys, advice toggle and held-key release across re
       g.tap('KeyR');
       g.advance(300);
       g.key('keyup', 'KeyB');
-      assert.deepEqual(snap().state, start.state);
+      assert.deepEqual(snap().state, P.initial(P.generator(1)));
+      assert(!snap().enabled);
       g.tap('KeyQ');
-      assert.deepEqual(snap(), start);
+      const fresh = snap();
+      assert(fresh.enabled);
       g.tap('KeyT');
-      assert.deepEqual(snap(), start);
+      assert.deepEqual(snap(), fresh);
     },
   ));
 

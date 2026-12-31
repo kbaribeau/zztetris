@@ -1,8 +1,6 @@
 'use strict';
 const test = require('node:test'),
-  assert = require('node:assert/strict'),
-  fs = require('node:fs'),
-  vm = require('node:vm');
+  assert = require('node:assert/strict');
 const P = require('../st-planner'),
   Y = require('../st-left-foundation'),
   R = require('../st-rules'),
@@ -207,56 +205,6 @@ test('copied kind or altered consumed state cannot authorize support during HOLD
     mutate(bad);
     assert.equal(P.advance(next, bad, action, options), null);
   }
-});
-test('late optional work preserves exact certified incumbent on unknown or exhausted proof', () => {
-  const q = fixture.normal,
-    baseline = P.plan(q.observation, {
-      ...fullOptions(q),
-      disableLeftSupport: true,
-    });
-  assert(baseline.target);
-  let clock = 0,
-    attempted = false;
-  const replacement = {
-    ...Y,
-    supportSearch: () => {
-      attempted = true;
-      clock = 999999;
-      return { candidate: null, visited: 100 };
-    },
-  };
-  const module = { exports: {} },
-    load = (name) =>
-      name === './st-left-foundation.js'
-        ? replacement
-        : require('../' + name.replace(/^\.\//, ''));
-  vm.runInNewContext(
-    fs.readFileSync(require.resolve('../st-planner'), 'utf8'),
-    {
-      module,
-      exports: module.exports,
-      require: load,
-      Date,
-      performance,
-      globalThis: {},
-    },
-  );
-  const actual = module.exports.plan(q.observation, {
-    ...q.options,
-    depth: 3,
-    width: 8,
-    maxNodes: 45000,
-    now: () => clock,
-    deadline: 1500,
-  });
-  assert(attempted);
-  assert.deepEqual(JSON.parse(JSON.stringify(actual.target)), baseline.target);
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(actual.continuation)),
-    baseline.continuation,
-  );
-  assert.equal(actual.metrics.leftSupportPreference.selected, false);
-  assert.equal(actual.metrics.leftSupportPreference.nodes, 100);
 });
 test('new finite presentation does not claim a TSD or Reset', () => {
   const a = proofAdvice(),

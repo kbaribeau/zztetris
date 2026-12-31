@@ -26,7 +26,10 @@
   function draw() {
     // Keep previously revealed pieces for undo. Never hand the generator,
     // the seed or the cached tail to a planner.
-    if (cursor >= future.length) future.push(supply());
+    if (cursor >= future.length) {
+      if (supply) future.push(supply());
+      else future.push(...LabPlayer.bag());
+    }
     return future[cursor++];
   }
   function refill() {
@@ -45,10 +48,11 @@
     seed = root.crypto.getRandomValues(new Uint32Array(1))[0];
     reset();
   }
-  function reset() {
+  function reset({ keepOpening = false } = {}) {
     stopRepeating();
-    supply = bags.generator(seed);
-    future = [];
+    // Discard both the cached tail and the old generator's partial bag.
+    supply = keepOpening ? null : bags.generator(seed);
+    future = keepOpening ? future.slice(0, 7) : [];
     cursor = 0;
     state = bags.initial(draw);
     lines = locks = triples = 0;
@@ -180,10 +184,7 @@
     }
   }
   function input(action) {
-    if (action === 'RESET') {
-      reset();
-      return;
-    }
+    if (action === 'RESET') return newGame();
     if (action === 'UNDO') {
       const saved = turnStart || history.pop();
       if (saved) {
@@ -221,7 +222,7 @@
     $('b').focus();
   });
   $('new').addEventListener('click', () => {
-    reset();
+    reset({ keepOpening: true });
     $('b').focus();
   });
   $('undo').addEventListener('click', () => input('UNDO'));

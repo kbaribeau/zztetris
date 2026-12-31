@@ -60,15 +60,24 @@
   }
   function session(seed, demo = false) {
     const future = [],
-      supply = generator(seed, demo),
       history = [];
-    let cursor = 0;
+    let supply = generator(seed, demo),
+      cursor = 0;
     function draw() {
-      if (cursor === future.length) future.push(supply());
+      if (cursor === future.length) {
+        if (supply) future.push(supply());
+        else future.push(...L.bag());
+      }
       return future[cursor++];
     }
     let state, score, partial;
-    function restart() {
+    function restart({ shuffleTail = false } = {}) {
+      // A seeded replay rewinds by default. Only live practice replaces the
+      // tail, including any partially consumed bag in the old generator.
+      if (shuffleTail && !demo) {
+        future.length = 7;
+        supply = null;
+      }
       cursor = 0;
       state = initial(draw);
       score = zero();

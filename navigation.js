@@ -12,6 +12,7 @@
     ['6–3 Lab', 'six-three.html'],
     ['TST Tower Lab', 'tst-tower-lab.html'],
     ['LST Lab', 'lst-lab.html'],
+    ['PC Lab', 'pc-lab.html'],
     ['Game Settings', null],
     ['About', 'https://github.com/kbaribeau/zztetris#readme'],
   ];

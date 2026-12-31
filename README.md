@@ -8,9 +8,11 @@
 
 - **[ST Lab](https://kbaribeau.github.io/zztetris/st-lab.html)** — Build a right-hand ST stack from an empty board or start on a stable stack. Look for the amber target and follow any Hold instruction. The gray outline shows where your piece would land on hard drop. [ST rules and controls](ST-LAB.md#play)
 - **[6–3 Lab](https://kbaribeau.github.io/zztetris/six-three.html)** — Stack on both sides of column 7. The experimental coach suggests ways to keep the well open for a four-line clear. You can play manually or step through the simulator. [How the 6–3 coach works](docs/six-three-coach.md)
-- **[TST Tower Lab](https://kbaribeau.github.io/zztetris/tst-tower-lab.html)** — Build a T-spin Triple tower on the left and fill on the right. Try the gold target manually or play one suggested move. Restart repeats the same sequence. New game deals a fresh one. [Tower practice and limits](docs/infinite-tst-lab.md)
+- **[TST Tower Lab](https://kbaribeau.github.io/zztetris/tst-tower-lab.html)** — Build a T-spin Triple tower on the left and fill on the right. Try the gold target manually or play one suggested move. The Restart button keeps the first seven pieces and reshuffles later bags. Use New game or the Restart key for a fresh first bag. [Tower practice and limits](docs/infinite-tst-lab.md)
 
 Use **Game Settings** in the menu to edit keys, handling and training displays. Changes save on this site in the current browser profile. **Save & Close** closes the popup. Reload an open lab to use new movement bindings or handling. Redo, cell size and audio values are saved for compatibility. The labs use Undo and their own board layout. The ST guide and bag-boundary display update while you play. You can also open [Game Settings](https://kbaribeau.github.io/zztetris/controls.html) on its own.
+
+The initial [Perfect Clear Lab](pc-lab.html) starts empty and explores consecutive four-line PCs with native shuffled bags. Its bounded coach can miss solutions; [scope, controls and measurement](docs/perfect-clear-lab.md).
 
 ## Practice and experimentation
 

@@ -19,8 +19,8 @@ moves manually, including Hold. Focus the board to play with your
 keyboard after using a button.
 
 - **Undo** rewinds the current partial move or the last locked piece.
-- **Restart** clears the board and repeats the same bags.
-- **New game** clears the board and shuffles a fresh sequence.
+- **Restart** clears the board, keeps the first seven pieces and reshuffles later bags.
+- **New game** or the configured **Restart** key starts with a fresh first bag.
 
 You can move and rotate in a different order. The coach first looks for
 a legal way to reach the gold outline from the piece’s current position.

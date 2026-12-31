@@ -203,11 +203,11 @@
       score.otherLines +
       (score.otherLines === 1 ? ' line)' : ' lines)');
     $('progress').classList.toggle('missed', !!score.wastedAt);
-    $('mode').textContent =
-      (game.demo
-        ? 'Example · FOUR’s opening bags and a fixed continuation'
-        : 'Shuffled bags · Seed ' + game.seed) +
-      ' · Restart repeats this deal.';
+    $('mode').textContent = game.demo
+      ? 'Example · FOUR’s opening bags and a fixed continuation. Both restart controls repeat the deal. Choose New game for shuffled practice.'
+      : 'Opening seed ' +
+        game.seed +
+        ' · The Restart button keeps the first seven pieces and reshuffles later bags. Use New game or the Restart key for a fresh first bag.';
   }
   function cancel() {
     serial++;
@@ -287,12 +287,7 @@
     refresh();
   }
   function input(action) {
-    if (action === 'RESET') {
-      stopRepeating();
-      game.restart();
-      refresh();
-      return;
-    }
+    if (action === 'RESET') return newGame(game.demo);
     if (action === 'UNDO') {
       stopRepeating();
       if (game.undo()) refresh();
@@ -304,9 +299,20 @@
   for (const b of buttons)
     b.addEventListener('click', () => input(b.dataset.action));
   $('undo').onclick = () => input('UNDO');
-  $('new').onclick = () => input('RESET');
-  $('random').onclick = () => newGame();
-  $('example').onclick = () => newGame(true);
+  $('new').onclick = () => {
+    stopRepeating();
+    game.restart({ shuffleTail: true });
+    refresh();
+    canvas.focus();
+  };
+  $('random').onclick = () => {
+    newGame();
+    canvas.focus();
+  };
+  $('example').onclick = () => {
+    newGame(true);
+    canvas.focus();
+  };
   $('play-advice').onclick = () => {
     if (!['supported', 'reveal'].includes(advice?.kind)) return;
     stopRepeating();

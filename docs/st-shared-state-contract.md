@@ -195,7 +195,7 @@ The following rules preserve the inspected implementation unless explicitly labe
 2. The first canonical third-T Right TSD must remove the recorded original cap roof to establish the allocation checkpoint. The mandatory non-Right Z may still be owed afterward.
 3. The first subsequent qualifying non-Right Z pays that opening duty. Later canonical TSDs do not erase it. Additional non-Right Zs are optional account spending, not repeated payment.
 4. Allocation completion, quality eligibility and handoff are distinct facts. Preserve the existing pre-clear and delayed-quality paths, including their different predicates.
-5. Quality uses equal Center heights, equal actual S/L counts and a Left/Center height difference no greater than three. Delayed baseline eligibility is barred by intervening optional Z, T diversion/profile departure, pending Center work, relevant invalidated diversion debt and unresolved S/L.
+5. Quality uses equal Center heights, equal actual S/L counts and a Left/Center height difference no greater than three. T diversion or profile departure, pending Center work, relevant invalidated diversion debt and unresolved S/L can block delayed eligibility. Track each optional non-Right Z during this pending period in `z.uncredited`. When the opening meets all requirements, settle `z.remaining` once to one minus those uses and clear the pending count.
 6. A failed or changed plan never manufactures an allocation/quality checkpoint. Preserve the separate resource `sourcePattern` milestone that current accounting establishes on an actual exact diagram match. That milestone alone does not establish allocation, quality or executed source-plan progress; accepted source-stage progress remains a separate current consequence.
 
 ### Opening handoff

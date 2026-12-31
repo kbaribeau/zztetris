@@ -162,3 +162,78 @@ test('controls/reset: real inline onclick deletes only config/version, then defa
     assert.equal(g.storage().unrelated, 'keep');
   });
 });
+
+// Advance through real Hold and drops. The previews alone cannot tell
+// a restart with a new tail from an exact replay of the old seed.
+for (const { page: lab } of ALL_PAGES) {
+  test(`practice/${lab}: Restart keeps bag one, the bound key replaces it`, () =>
+    withPage(
+      lab,
+      {
+        storage: settings({
+          config: JSON.stringify(DEFAULT_CONFIG.with(8, 'KeyB')),
+        }),
+        randomWords: [0, 1],
+      },
+      (g) => {
+        const st = !!g.window.stLab,
+          six = !!g.window.SixThree;
+        const restart = st ? '#st-reset' : six ? '#restart' : '#new';
+        const toggle = st ? '#st-toggle' : '#coach-toggle';
+        if (g.element(toggle).getAttribute('aria-pressed') === 'true')
+          g.click(toggle);
+        if (st) {
+          const mode = g.element('#st-fixture');
+          mode.value = 'empty';
+          mode.dispatchEvent(new g.window.Event('change'));
+        }
+        const bag = () => {
+          const { active, queue } = g.snapshot();
+          return active.type + queue.join('');
+        };
+        const nextBag = () => {
+          g.tap('ShiftLeft');
+          for (let i = 0; i < 6; i++) g.tap('Space');
+          return bag();
+        };
+        const initial = g.snapshot(),
+          opening = bag();
+        g.tap('ShiftLeft');
+        g.tap('Space'); // interrupt the original generator partway through bag two
+        for (const [value, expected] of [
+          [0.999, 'IJLOSTZ'],
+          [0, 'JLOSTZI'],
+        ]) {
+          g.window.Math.random = () => value;
+          g.click(restart);
+          assert.equal(bag(), opening);
+          assert.deepEqual(g.snapshot().board, initial.board);
+          assert.equal(g.snapshot().hold, null);
+          assert.equal(
+            g.element(st ? '#st-pieces-value' : '#pieces').textContent,
+            '0',
+          );
+          assert(g.element(st ? '#st-undo' : '#undo').disabled);
+          assert.equal(nextBag(), expected);
+          g.tap('KeyT');
+          g.window.Math.random = () => 0.5; // Undo must retain the revealed bag.
+          g.tap('Space');
+          assert.equal(bag(), expected);
+        }
+        g.tap('KeyR');
+        assert.equal(bag(), 'JLOSTZI');
+        g.window.Math.random = () => 0.5;
+        g.tap('KeyB');
+        const fresh = st || six ? 'ITJSLZO' : 'ZOISTLJ';
+        assert.equal(bag(), fresh);
+        assert.notEqual(fresh, opening);
+        assert.equal(g.snapshot().hold, null);
+        assert.deepEqual(g.snapshot().board, initial.board);
+        // A fresh game must also leave the previous restart's draw source.
+        g.window.Math.random = () => 0.999;
+        assert.equal(nextBag(), st || six ? 'IJLOSTZ' : 'JZSLIOT');
+        g.click(restart);
+        assert.equal(bag(), fresh);
+      },
+    ));
+}

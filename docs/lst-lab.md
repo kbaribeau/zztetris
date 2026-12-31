@@ -1,6 +1,8 @@
 # LST Lab
 
-Open **LST Lab** from any lab or Game Settings. It starts on shuffled seven-bags with unlimited Hold, no gravity and six previews. The board is above the controls. Select **Example** for the three [FOUR flat-top TKI bags](https://www.four.lol/openers/tki/) `ZIOLTSJ / JTIOLSZ / SILTJOZ` followed by a fresh seed-zero stream. The coach plays its own line. **Restart** repeats the deal. **New game** shuffles a different practice stream.
+Open **LST Lab** from any lab or Game Settings. It starts on shuffled seven-bags with unlimited Hold, no gravity and six previews. The board is above the controls. Select **Example** for the three [FOUR flat-top TKI bags](https://www.four.lol/openers/tki/) `ZIOLTSJ / JTIOLSZ / SILTJOZ` followed by a fresh seed-zero stream. The coach plays its own line. **New game** always starts shuffled practice.
+
+In shuffled practice, **Restart** keeps your starting piece and six previews and reshuffles all later bags. The configured **Restart** key deals a fresh first bag. In **Example**, the button and the key both repeat the entire sequence.
 
 ## Practice
 

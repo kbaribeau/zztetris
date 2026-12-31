@@ -183,10 +183,9 @@ separate. Publication prioritizes valid source-guided openings; matched developm
 show both improvements and later-play regressions. Sustained play is not certified.
 
 Above the field, four equal badges show the current phase value, Hanging S,
-Hanging L and Extra Z in two rows, with no inline resource-status words. The S/L/Z silhouettes are grey
-outlines until the confirmed Hanging S/L count is greater than zero or Extra Z is actually used; then the
-silhouette fills and the badge gains a double
-contour. Eligibility alone does not highlight Extra Z. A separate **?** beside
+Hanging L and Extra Z in two rows, with no inline resource-status words. A confirmed Hanging S or Hanging L fills its silhouette and gives the badge
+a double contour. Extra Z gains this highlight when the settled allowance is
+spent. Both an unused allowance and a pending count stay grey. A separate **?** beside
 the grey outline means unknown history, not confirmed absent or unused;
 **≠** replaces the silhouette and a dashed edge marks evidence outside the
 reviewed source profile when there is no confirmed Hanging S/L to show. Any
@@ -198,9 +197,17 @@ history is not proof of absence. Escape dismisses that detail
 until refocus or pointer re-entry. The badges stay
 visible with advice hidden. On game end, they describe historical facts only.
 
-The existing diagnostics retain exact Center partner debt, HOLD/draw identities,
-source-backed Hanging S/L identities, and Extra Z only after a verified source opening baseline. Unknown imports
-stay unknown; clears never renew the allowance. Planning now receives a
+During a known opening, **Z · …** means the allowance is pending with no
+early uses. **Z · −1** records one optional Z locked outside Right while
+the allowance is pending. The required opening Z, Right caps and Hold
+do not count. If the opening qualifies with one early use,
+the single allowance covers it and **Extra Z** shows as spent, with zero left.
+A T-spin double alone does not earn or renew the allowance. Hover, focus or
+tap the badge for the current count.
+
+The diagnostics retain exact Center partner debt, HOLD/draw identities and
+source-backed Hanging S/L identities. An import with unknown history cannot
+establish an opening allowance. Planning now receives a
 current obligation Context with explicit availability and public inventory.
 Ordinary routes reject non-scoring T locks and a second non-Right Z; unknown
 imports cannot claim an unused Extra Z. Center choices must preserve their exact

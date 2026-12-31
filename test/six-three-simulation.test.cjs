@@ -73,6 +73,15 @@ test('6–3 simulator: actual page Step/Run/Pause, stale reply, manual interrupt
     const first = workers.at(-1);
     assert.equal('seed' in first.message.state, false);
     assert.equal('future' in first.message.state, false);
+    click('#sim-run');
+    finish(); // A checked lock is queued but has not played yet.
+    click('#restart');
+    finish(first, { kind: 'abstain', reason: 'work-limit' });
+    g.advance(150);
+    assert.deepEqual(plain(g.window.SixThree.snapshot()), initial);
+    assert.equal(g.window.SixThree.simulation().running, false);
+    assert.equal(g.window.SixThree.simulation().status, 'Ready');
+    assert.equal(g.window.SixThree.simulation().trace.length, 0);
     click('#sim-step');
     finish();
     g.advance(100);
@@ -133,6 +142,39 @@ test('6–3 simulator: actual page Step/Run/Pause, stale reply, manual interrupt
     assert.equal(g.window.STPlanner, undefined);
   });
 });
+
+test('6–3 Restart and its shortcut replay the active simulator, ignoring draft settings', () =>
+  withPage('six-three.html', {}, (g) => {
+    const run = () => plain(g.window.SixThree.simulation());
+    g.element('#run-mode').value = 'simulation';
+    g.element('#sim-seed').value = '0';
+    g.element('#sim-cap').value = '12';
+    g.tap('KeyR');
+    assert.equal(run().mode, 'manual');
+    g.click('#new');
+    const start = run();
+    assert.equal(start.seed, 0);
+    assert.equal(start.cap, 12);
+    assert.deepEqual(g.snapshot(), S.initial(S.generator(0)));
+    const play = () => {
+      g.tap('ShiftLeft');
+      for (let i = 0; i < 6; i++) g.tap('Space');
+      return g.snapshot();
+    };
+    const second = play();
+    g.element('#sim-seed').value = '17';
+    g.element('#sim-cap').value = '8';
+    g.click('#restart');
+    assert.deepEqual(run(), start);
+    assert.deepEqual(play(), second);
+    g.tap('KeyR');
+    assert.deepEqual(run(), start);
+    assert.deepEqual(play(), second);
+    g.click('#new');
+    assert.equal(run().seed, 17);
+    assert.equal(run().cap, 8);
+    assert.deepEqual(g.snapshot(), S.initial(S.generator(17)));
+  }));
 
 test('6–3 simulator CLI: single seed runs and independently verifies through the actual command', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'six-simulation-'));

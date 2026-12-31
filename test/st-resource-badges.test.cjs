@@ -534,3 +534,119 @@ test('resource badges: opening Z tooltip focus, tap activation, Escape and outsi
       /Opening allowance pending/,
     );
   }));
+test('resource badges: opening Z at 34 locks is one pending spend after two doubles, settled by a Left S control', () =>
+  withPage('st-lab.html', hidden, (g) => {
+    // ZZ-136. Retained inputs and whole observed bags from an empty start.
+    // The export omits discarded inputs. Exercise Undo at the same boundary
+    // by reversing the first optional spend, then replay the recorded turn.
+    freshStream(g, [...'TJZSLOIJOLISZTZOSILTJOZLJISTZLJOITSLTZSOJI']);
+    const turns = [
+      'HOLD CW CW L',
+      'HOLD CW L L L L R',
+      'R',
+      'CW CW R',
+      'R R R R ' + 'SD '.repeat(20) + 'L L L',
+      'CW L L L L L ' + 'SD '.repeat(19) + 'CW',
+      'HOLD CW R R R R',
+      'HOLD CW HOLD',
+      'HOLD CW CW R',
+      'CW L L L L L',
+      'R',
+      'HOLD CW CW R',
+      'CCW L',
+      'L L L',
+      'L L',
+      'R',
+      'CW L L L L L',
+      'CW CW L R R L L L L R',
+      'CW R R R R L ' + 'SD '.repeat(18) + 'CW',
+      'L L',
+      'HOLD CW R R R R',
+      'HOLD L L',
+      'CW CW R',
+      'CCW L L L',
+      'CW L L L L L',
+      'R',
+      'CW R R R R L ' + 'SD '.repeat(17) + 'CW',
+      'CW R R R R',
+      'CCW L CW R R CW CW',
+      'HOLD CW R',
+      'HOLD CW',
+      'HOLD L L',
+      'L HOLD CW L L',
+    ];
+    const lab = g.window.stLab,
+      account = () => lab.obligationContext.state.account,
+      name = () => g.element('#st-extra-z-name').textContent,
+      play = (actions) => {
+        for (const a of actions.split(' ')) lab.act(a);
+      };
+    for (const [i, actions] of turns.entries()) {
+      const n = i + 1;
+      play(actions);
+      if (n === 30) {
+        assert.equal(lab.snapshot().active.type, 'Z');
+        assert.equal(lab.snapshot().hold, 'J');
+        assert.equal(name(), 'Z · …');
+      }
+      lab.act('HD');
+      assert.equal(account().z.remaining, null);
+      assert.equal(account().z.uncredited, n < 30 ? 'none' : 1);
+      if (n === 14) assert.equal(account().profile.before.z, 1);
+      if (n === 19 || n === 27) {
+        assert.equal(account().firstTsd, true);
+        assert.equal(account().allocationVerified, true);
+        assert.equal(account().mandatoryZ, false);
+        assert.equal(account().opening.kind, 'quality');
+        assert.equal(
+          g.element('#st-lines-value').textContent,
+          n === 19 ? '2' : '4',
+        );
+      }
+      if (n === 30) {
+        lab.act('UNDO');
+        assert.equal(lab.snapshot().hold, 'Z');
+        assert.equal(account().z.uncredited, 'none');
+        assert.equal(name(), 'Z · …');
+        play(actions + ' HD');
+      }
+    }
+    const at34 = () => {
+      assert.equal(g.element('#st-pieces-value').textContent, '34');
+      assert.equal(g.element('#st-lines-value').textContent, '4');
+    };
+    const pending = () => {
+      assert.equal(account().opening.kind, 'quality');
+      assert.equal(account().opening.imbalance, 0);
+      assert.equal(lab.resources.hangingS.status, 'hanging');
+      assert.equal(lab.resources.hangingL.status, 'none-observed');
+      assert.equal(account().z.uncredited, 1);
+      assert.equal(lab.resources.extraZ.remaining, null);
+      assert.equal(name(), 'Z · −1');
+    };
+    play('R HD CW CW R');
+    at34();
+    pending();
+    const saved = lab.exportSession();
+    assert.equal(saved.replay.steps.length, 254);
+    assert.equal(saved.replay.steps[231].boundary, 'undo');
+
+    // Same S, Hold, preview and four lines. On the Left the S balances
+    // actual S/L use without opening a new Center target. One minus one.
+    lab.act('UNDO');
+    play('L L L HD');
+    at34();
+    assert.equal(lab.resources.hangingS.status, 'none-observed');
+    assert.equal(lab.resources.extraZ.status, 'used');
+    assert.equal(lab.resources.extraZ.remaining, 0);
+    assert.equal(account().z.uncredited, 'none');
+
+    g.dropStJSON(JSON.stringify(saved));
+    assert.match(
+      g.element('#st-import-status').textContent,
+      /Session imported/,
+    );
+    pending();
+    g.click('#st-reset');
+    pending();
+  }));

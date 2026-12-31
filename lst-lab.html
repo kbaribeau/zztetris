@@ -129,8 +129,12 @@
           aria-label="Practice session"
         >
           <button type="button" id="undo" disabled>Undo</button>
-          <button type="button" id="new">Restart</button>
-          <button type="button" id="random">New game</button>
+          <button type="button" id="new" aria-describedby="mode">
+            Restart
+          </button>
+          <button type="button" id="random" aria-describedby="mode">
+            New game
+          </button>
           <button type="button" id="example">Example</button>
         </div>
       </section>
@@ -161,8 +165,7 @@
           undo to try again.
         </p>
         <p>
-          Restart repeats the same pieces. New game shuffles fresh bags. Example
-          starts with
+          New game starts shuffled practice. Example starts with
           <a
             href="https://www.four.lol/openers/tki/"
             target="_blank"

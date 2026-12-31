@@ -58,7 +58,7 @@
   function refill() {
     while (state.queue.length < 6) state.queue.push(drawPiece());
   }
-  function reset() {
+  function newRun(event) {
     const nextMode = $('run-mode').value === 'simulation';
     const seed = Number($('sim-seed').value),
       cap = Number($('sim-cap').value);
@@ -77,14 +77,18 @@
         'Enter a whole seed (0–4294967295) and lock cap (1–10000). Board unchanged.';
       return;
     }
-    pauseSimulation('Ready');
     simulation = nextMode;
     simCap = cap;
     simSeed = nextMode ? seed : null;
-    drawSeeded = nextMode ? S.generator(seed) : null;
+    reset();
+    if (event) canvas.focus();
+  }
+  function reset({ keepOpening = false } = {}) {
+    pauseSimulation('Ready');
+    drawSeeded = simulation ? S.generator(simSeed) : null;
     simTrace = [];
     stopRepeating();
-    future = [];
+    future = keepOpening && !simulation ? future.slice(0, 7) : [];
     cursor = 0;
     lines = 0;
     eligibleLines = 0;
@@ -150,7 +154,7 @@
       ? `Seed ${simSeed} · ${simStatus} · ${locks}/${simCap} locks · ${eligibleLines} eligible lines${milestoneClean ? '' : ' · milestone ineligible'}.`
       : 'Manual practice. Select simulator and start a new run to watch the coach.';
     $('status').textContent = state.topOut
-      ? 'Game over. Start a new run.'
+      ? 'Game over. Restart or start a new run.'
       : validLayout(state)
         ? !coachEnabled
           ? 'Advice off. Manual practice is ready.'
@@ -191,11 +195,8 @@
     }
   }
   function input(action) {
+    if (action === 'RESET') return reset();
     pauseSimulation('Paused by manual input');
-    if (action === 'RESET') {
-      reset();
-      return;
-    }
     if (action === 'UNDO') {
       const saved = history.pop();
       if (saved) {
@@ -247,7 +248,11 @@
   document
     .querySelectorAll('[data-action]')
     .forEach((b) => b.addEventListener('click', () => input(b.dataset.action)));
-  $('new').addEventListener('click', reset);
+  $('new').addEventListener('click', newRun);
+  $('restart').addEventListener('click', () => {
+    reset({ keepOpening: true });
+    canvas.focus();
+  });
   $('sim-run').addEventListener('click', () => startSimulation(false));
   $('sim-step').addEventListener('click', () => startSimulation(true));
   $('sim-pause').addEventListener('click', () => {
@@ -263,7 +268,10 @@
   $('undo').addEventListener('click', () => input('UNDO'));
   $('controls').textContent =
     Object.entries(keys)
-      .map(([key, action]) => `${key}: ${action.toLowerCase()}`)
+      .map(
+        ([key, action]) =>
+          `${key}: ${action === 'RESET' ? 'restart' : action.toLowerCase()}`,
+      )
       .join(' · ') + ' · Set bindings in Game Settings.';
   function stopRepeating() {
     for (const timer of repeating.values()) {
@@ -444,5 +452,5 @@
   });
   api.advice = () => (advice ? JSON.parse(JSON.stringify(advice)) : null);
   api.snapshot = () => JSON.parse(JSON.stringify(state));
-  reset();
+  newRun();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

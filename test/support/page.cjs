@@ -70,6 +70,8 @@ const files = [
     'infinite-tst-simulation.js',
     'lst-coach.js',
     'lst-practice.js',
+    'pc-coach.js',
+    'pc-practice.js',
     'six-three-coach.js',
     'six-three-simulation.js',
     'st-bag.js',
@@ -553,12 +555,15 @@ async function boot(
           window.stLab ||
           window.SixThree ||
           window.InfiniteTst ||
-          window.LstLab;
+          window.LstLab ||
+          window.PCLab;
         if (lab) {
           const snapshot = lab.snapshot();
           return JSON.parse(
             JSON.stringify(
-              window.InfiniteTst || window.LstLab ? snapshot.state : snapshot,
+              window.InfiniteTst || window.LstLab || window.PCLab
+                ? snapshot.state
+                : snapshot,
             ),
           );
         }

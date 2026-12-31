@@ -95,7 +95,7 @@ test('Infinite TST: abstains off-route and rejects mismatched outcomes', () => {
 const page = (check) =>
   withPage(
     'tst-tower-lab.html',
-    { storage: settings(), randomWords: seeds.slice(0, 2) },
+    { storage: settings(), randomWords: seeds.slice(0, 3) },
     check,
   );
 
@@ -191,7 +191,7 @@ test('TST Tower Lab opens directly in random practice with the play controls aft
     assert.deepEqual(snap(), start);
   }));
 
-test('New game deals the next random bag from empty and Restart keeps that deal', () =>
+test('New game and the Restart key deal fresh bags while Restart keeps the opening', () =>
   page((g) => {
     const snap = () => g.window.InfiniteTst.snapshot();
     const checkDeal = (seed) => {
@@ -209,21 +209,20 @@ test('New game deals the next random bag from empty and Restart keeps that deal'
     };
     checkDeal(seeds[0]);
     g.click('#play-advice');
-    const afterOne = snap();
     g.tap('KeyR');
-    checkDeal(seeds[0]);
+    checkDeal(seeds[1]);
     g.click('#play-advice');
-    assert.deepEqual(snap(), afterOne);
     g.click('#random');
     assert.equal(g.window.document.activeElement, g.element('#b'));
-    checkDeal(seeds[1]);
+    checkDeal(seeds[2]);
     g.click('#play-advice');
     const afterNew = snap();
     g.click('#new');
     assert.equal(g.window.document.activeElement, g.element('#b'));
-    checkDeal(seeds[1]);
+    checkDeal(seeds[2]);
     g.click('#play-advice');
-    assert.deepEqual(snap(), afterNew);
+    assert.deepEqual(snap().state.board, afterNew.state.board);
+    assert.equal(snap().locks, 1);
   }));
 
 test('TST Tower Lab shows and uses custom keys, then allows Undo after topping out manually', () => {

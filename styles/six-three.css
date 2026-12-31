@@ -11,6 +11,26 @@
   pointer-events: none;
 }
 
+#b:focus-visible {
+  outline: 2px solid #ffc85b;
+  outline-offset: 2px;
+}
+
+.lab-controls {
+  margin: 12px 0;
+  padding: 12px;
+  text-align: center;
+}
+.lab-buttons {
+  justify-content: center;
+}
+.lab-buttons + .lab-buttons {
+  margin-top: 8px;
+}
+#session-note {
+  margin: 8px 0 0;
+}
+
 /* Keep simulator settings within the shared wrapping toolbar on phones. */
 .lab-toolbar label {
   display: inline-flex;

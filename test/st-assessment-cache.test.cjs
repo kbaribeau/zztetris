@@ -1,5 +1,4 @@
 'use strict';
-const sourceSeam = require('./support/source-seam.cjs');
 const { SEARCH_TIME_MS } = require('../st-coach-config');
 const test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -10,34 +9,24 @@ const R = require('../st-rules'),
   P = require('../st-planner'),
   F = require('../st-fixtures');
 const source = fs.readFileSync(require.resolve('../st-planner.js'), 'utf8');
-// Expose private seams only in this test realm, as in st-maintenance-usage.
-// The assessment, reader and node bodies themselves are production code.
-function load({ rules = R, onReader = null } = {}) {
+// Only the test realm can call nodeFor or supply rules for a nested plan.
+function load(rules = R) {
   const module = { exports: {} };
   assert.equal(
     source.split('return Object.freeze({').length,
     2,
     'review the private export seam after a planner refactor',
   );
-  let text = source.replace(
+  const text = source.replace(
     'return Object.freeze({',
-    'return Object.freeze({createAssessmentReader,nodeFor,',
+    'return Object.freeze({nodeFor,',
   );
-  if (onReader)
-    text = text.replace(
-      sourceSeam(
-        source,
-        'function createAssessmentReader(read=assess){const cache=new Map();',
-      ),
-      'function createAssessmentReader(read=assess){const cache=new Map();onReader(cache);',
-    );
   vm.runInNewContext(text, {
     module,
     require: (id) =>
       id === './st-rules.js' ? rules : require(id.replace('./', '../')),
     Date,
     performance,
-    onReader,
   });
   return module.exports;
 }
@@ -62,42 +51,31 @@ const boards = () => [
   ...F.list.map((f) => f.observation.board),
 ];
 
-test('st-assessment-cache/exact full facts preserve scalar identity, ordering and frozen input', () => {
-  const api = load(),
-    read = api.createAssessmentReader();
+test('st-assessment/exact full facts preserve scalar identity, ordering and frozen input', () => {
+  const read = load().assess;
   for (const board of boards()) {
     freeze(board);
     const before = board.join(''),
       expected = P.assess(board);
+    assert.deepEqual(
+      expected.heights,
+      Array.from({ length: 10 }, (_, x) => {
+        const first = board.findIndex((row) => row[x] !== '.');
+        return first < 0 ? 0 : 40 - first;
+      }),
+    );
     assert.deepEqual(plain(read(board)), expected);
     assert.deepEqual(plain(read(board.slice())), expected);
     assert.equal(board.join(''), before);
   }
-  const scalar = api.createAssessmentReader(() => ({ estimate: -0 }));
-  assert.equal(
-    Object.is(scalar(R.emptyBoard()).estimate, -0),
-    true,
-    'do not normalize -0 with JSON cloning',
-  );
-  assert.equal(
-    Object.is(scalar(R.emptyBoard()).estimate, -0),
-    true,
-    'cached hit retains -0 too',
-  );
 });
 
-test('st-assessment-cache/candidates own nested facts and cannot annotate pristine cached bases', () => {
-  const api = load(),
-    board = F.get('direct-double').observation.board;
-  let calls = 0;
-  const read = api.createAssessmentReader((b) => {
-      calls++;
-      return P.assess(b);
-    }),
+test('st-assessment/candidates own independent nested facts', () => {
+  const board = F.get('direct-double').observation.board,
+    read = P.assess,
     a = read(board),
     b = read(board.slice()),
-    expected = P.assess(board);
-  assert.equal(calls, 1);
+    expected = plain(a);
   assert.notEqual(a, b);
   assert.notEqual(a.heights, b.heights);
   assert.notEqual(a.right, b.right);
@@ -113,69 +91,16 @@ test('st-assessment-cache/candidates own nested facts and cannot annotate pristi
   a.obligations[0].demands.push('BAD');
   a.obligations[0].at[0] = 99;
   assert.deepEqual(plain(b), expected);
-  assert.deepEqual(plain(read(board)), expected);
-  assert.equal(calls, 1);
+  assert.deepEqual(read(board), expected);
   const colored = board.map((row) => row.replace(/[^.]/g, 'I'));
-  read(colored);
-  assert.equal(
-    calls,
-    2,
-    'raw board key does not conflate different imported contents',
-  );
+  const alternate = read(freeze(colored));
+  assert.deepEqual(alternate.heights, expected.heights);
+  alternate.heights[0] = 99;
+  assert.deepEqual(read(colored.slice()), plain(load().assess(colored)));
+  assert.deepEqual(read(board), expected);
 });
 
-test('st-assessment-cache/bounded LRU and nested readers have independent lifetimes', () => {
-  const api = load(),
-    boardFor = (n) => {
-      const b = R.emptyBoard();
-      b[39] = n
-        .toString(2)
-        .padStart(10, '0')
-        .replaceAll('0', '.')
-        .replaceAll('1', 'X');
-      return b;
-    };
-  let calls = 0;
-  const read = api.createAssessmentReader((board) => ({
-    raw: board.join(''),
-    value: -0,
-    ordinal: ++calls,
-  }));
-  for (let i = 0; i < 256; i++) read(boardFor(i));
-  assert.equal(calls, 256);
-  read(boardFor(0));
-  read(boardFor(256));
-  assert.equal(calls, 257);
-  read(boardFor(0));
-  assert.equal(calls, 257, 'recently used entry survives');
-  read(boardFor(1));
-  assert.equal(calls, 258, 'least recently used entry is evicted');
-  let outerCalls = 0,
-    innerCalls = 0;
-  const inner = api.createAssessmentReader((board) => {
-    innerCalls++;
-    return P.assess(board);
-  });
-  const outer = api.createAssessmentReader((board) => {
-    outerCalls++;
-    inner(board);
-    return P.assess(board);
-  });
-  const board = R.emptyBoard();
-  outer(board);
-  outer(board);
-  inner(board);
-  assert.equal(outerCalls, 1);
-  assert.equal(innerCalls, 1);
-  const next = api.createAssessmentReader((board) => {
-    outerCalls++;
-    return P.assess(board);
-  });
-  next(board);
-  assert.equal(outerCalls, 2, 'next decision does not inherit a prior reader');
-});
-
-test('st-assessment-cache/same-board candidates retain independent phase and supply annotations', () => {
+test('st-assessment/same-board candidates retain independent phase and supply annotations', () => {
   const api = load(),
     state = P.observe(require('./support/st-user-o-partner-phase.json')),
     next = R.move(state, 'HD');
@@ -195,13 +120,11 @@ test('st-assessment-cache/same-board candidates retain independent phase and sup
       protectedRows: [27, 24, 21, 18, 15, 12, 9, 6, 3, 0],
       blockedRows: [],
     };
-  const read = api.createAssessmentReader(),
-    results = [];
+  const results = [];
   for (const notches of [normal, alternate])
     for (const emptySupply of [false, true]) {
       const initial = { ...P.assess(state.board), state, notches },
-        a = placement(),
-        b = placement();
+        a = placement();
       if (emptySupply) {
         a.state = {
           ...a.state,
@@ -210,19 +133,10 @@ test('st-assessment-cache/same-board candidates retain independent phase and sup
           queue: [],
           bag: null,
         };
-        b.state = {
-          ...b.state,
-          active: null,
-          hold: null,
-          queue: [],
-          bag: null,
-        };
       }
-      const expected = api.nodeFor(a, null, initial, 0),
-        actual = api.nodeFor(b, null, initial, 0, read);
-      assert.deepEqual(plain(actual), plain(expected));
-      results.push(actual);
+      results.push(api.nodeFor(a, null, initial, 0));
     }
+  assert.equal(results.length, 4);
   const snapshots = results.map(plain);
   results[0].assessment.structure.center.profile[0] = 99;
   results[0].assessment.obligations.push({ kind: 'mutated' });
@@ -235,32 +149,35 @@ test('st-assessment-cache/same-board candidates retain independent phase and sup
   assert.notDeepEqual(snapshots[0].notches, snapshots[2].notches);
 });
 
-test('st-assessment-cache/actual nested and later plans construct separate private readers', () => {
-  const readers = [];
-  let api,
-    nested = false;
+test('st-assessment/a nested plan leaves the outer and next decisions intact', () => {
   const options = {
     depth: 3,
     width: 8,
     maxNodes: 45000,
     timeMs: SEARCH_TIME_MS,
+    now: () => 0,
   };
-  const rules = {
+  const facts = ({ target, witness, continuation, assessment }) => {
+    assert.ok(target);
+    return plain({ target, witness, continuation, assessment });
+  };
+  const outer = F.get('center-j').observation,
+    inner = F.get('direct-double').observation;
+  const expected = facts(P.plan(outer, options)),
+    expectedNested = facts(P.plan(inner, options));
+  let started = false,
+    nested;
+  const api = load({
     ...R,
-    placements: (state, settings) => {
-      if (!nested) {
-        nested = true;
-        api.plan(F.get('direct-double').observation, options);
+    placements(state, settings) {
+      if (!started) {
+        started = true;
+        nested = facts(api.plan(inner, options));
       }
       return R.placements(state, settings);
     },
-  };
-  api = load({ rules, onReader: (reader) => readers.push(reader) });
-  api.plan(F.get('center-j').observation, options);
-  const firstCount = readers.length;
-  assert.ok(firstCount >= 2, 'outer and nested plan each construct a reader');
-  assert.equal(new Set(readers).size, readers.length);
-  api.plan(F.get('center-j').observation, options);
-  assert.ok(readers.length > firstCount);
-  assert.equal(new Set(readers).size, readers.length);
+  });
+  assert.deepEqual(facts(api.plan(outer, options)), expected);
+  assert.deepEqual(nested, expectedNested);
+  assert.deepEqual(facts(api.plan(outer, options)), expected);
 });
