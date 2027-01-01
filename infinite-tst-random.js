@@ -306,6 +306,34 @@
   function compare(a, b) {
     return b.value - a.value || a.holds - b.holds;
   }
+  // The upper Triple in phase 2 needs one L. After the lower Triple,
+  // the opposite tower needs two together. If both scores already have
+  // right support, look for a way to build now and carry the spare L.
+  function keepLForNextTower(root, beam, depth) {
+    const best = beam[0];
+    if (
+      depth !== limits.maxDepth ||
+      root.left.phase !== 2 ||
+      best.choice.kind !== 'supply' ||
+      best.choice.target.type !== 'L' ||
+      best.clears !== 1 ||
+      best.hold === 'L' ||
+      Math.min(...root.h) < phases[2].slot + 3
+    )
+      return;
+    // Match the projected clear and the exact supports left behind,
+    // including any early work on the next tower.
+    return beam.find(
+      (n) =>
+        n.choice.kind === 'tower' &&
+        n.choice.target.type === 'L' &&
+        n.hold === 'L' &&
+        n.clears === best.clears &&
+        n.supplyTs <= best.supplyTs &&
+        n.left.key === best.left.key &&
+        Math.min(...n.h) >= phases[3].slot + 3,
+    )?.choice;
+  }
   function search(state, root, budget) {
     const pieces = [state.active.type, ...state.queue];
     let beam = [
@@ -365,9 +393,12 @@
       if (!ply) roots = beam;
       budget.depth = ply + 1;
     }
-    return [
-      ...new Set([...beam, ...roots].map((n) => n.choice).filter(Boolean)),
-    ];
+    // Only promote a first choice. The caller still checks the native
+    // landing and replans from the next public hand after every lock.
+    const reserve = keepLForNextTower(root, beam, budget.depth);
+    const options = [...beam, ...roots].map((n) => n.choice);
+    if (reserve) options.unshift(reserve);
+    return [...new Set(options.filter(Boolean))];
   }
   const samePose = (a, b) =>
     ['x', 'y', 'rotation', 'type'].every((k) => a?.[k] === b?.[k]);
