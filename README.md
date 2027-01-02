@@ -34,12 +34,12 @@ The coaches are evaluated on separate fixed panels of 20 seven-bag seeds, starti
 | Coach | Current measured performance |
 |---|---|
 | ST Lab | 115.3 eligible lines/game (median 106, range 40–192); 1.35 completed resets/game. 10/20 reached 100 lines. |
-| TST Tower Lab | No comparable endurance measurement is available for this version. |
+| TST Tower Lab | 31.6 full T-spin Triples/game (median 33, range 8–50). 5/20 reached the 50-Triple cap. Capped results are lower bounds. |
 | 6–3 Lab | 20/20 reached the 100-line benchmark using only Tetrises in column 7. Runs were capped at 100 lines. |
 | [LST Lab](https://kbaribeau.github.io/zztetris/lst-lab.html) | 34.75 full T-spin doubles/game (median 36, range 16–50). All 695 T placements scored full doubles. 100 I Tetrises across the panel. 3/20 reached a cap. Capped results are lower bounds. |
 | [Perfect Clear Lab](https://kbaribeau.github.io/zztetris/pc-lab.html) | 6.7 consecutive four-line Perfect Clears/game (median 7, range 3–7). 18/20 reached the cap of 7. |
 
-ST measured December 31, 2026; 6–3 measured December 31; LST measured December 31; Perfect Clear measured December 31. These are development benchmarks, not guarantees on unseen seeds or of indefinite play.
+ST measured January 1, 2027; TST Tower endurance measured January 1; 6–3 measured January 1; LST measured January 1; Perfect Clear measured January 1. These are development benchmarks, not guarantees on unseen seeds or of indefinite play.
 
 <!-- prettier-ignore-end -->
 
